@@ -1,0 +1,21 @@
+{
+  "type": "arglasses:workbench_shaped",
+  "category": "equipment",
+  "pattern": [
+    "   ",
+    "SGS",
+    "   "
+  ],
+  "key": {
+    "S": {
+      "tag": "arglasses:wooden_sticks"
+    },
+    "G": {
+      "tag": "arglasses:glass_blocks"
+    }
+  },
+  "result": {
+    "id": "arglasses:left_glasses",
+    "count": 1
+  }
+}

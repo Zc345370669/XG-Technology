@@ -1,0 +1,32 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.arglasses.compat.mixin",
+  "plugin": "dev.arglasses.compat.mixin.OptionalHudMixins",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "HotbarMixin",
+    "PlayerHealthMixin",
+    "FpsVitalsMixin",
+    "CustomGunPanelMixin",
+    "EffectsMixin",
+    "BossMixin",
+    "MobHealthMixin",
+    "DamageNumbersMixin",
+    "YsmHeadLayerMixin",
+    "SuperbVehicleStripMixin",
+    "SuperbHudThemeMixins$Overlay",
+    "SuperbHudThemeMixins$Graphics",
+    "SuperbHudThemeMixins$Textures",
+    "SuperbAimAmmoMixin",
+    "SuperbCockpitMixins$Land",
+    "SuperbCockpitMixins$Aircraft",
+    "SuperbReticleMixins$Hand",
+    "SuperbReticleMixins$Mounted",
+    "TaczReticleMixin", "TaczKillMixin",
+    "TaczProjectileSpawnMixin",
+    "TaczOpticMixins$Sight",
+    "TaczOpticMixins$Lens"
+  ],
+  "injectors": { "defaultRequire": 0 }
+}

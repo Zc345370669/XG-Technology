@@ -1,0 +1,17 @@
+.gradle/
+build/
+run/
+runs/
+release/
+validation/
+.idea/
+.vscode/
+*.iml
+*.log
+*.jfr
+*.class
+*.zip
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+.env
+.env.*

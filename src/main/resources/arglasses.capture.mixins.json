@@ -1,0 +1,24 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.arglasses.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ReconCaptureHooks$Target",
+    "ReconCaptureHooks$Scene",
+    "ReconCaptureHooks$Chunks",
+    "ReconCaptureHooks$Mouse",
+    "OffscreenBuffers",
+    "ReconCameraAccess",
+    "ExplosionFeedback",
+    "SpyglassHudMixin",
+    "BrandingHooks$ModDetails",
+    "BrandingHooks$ModRow",
+    "BrandingHooks$CreativeIcon",
+    "SectionPoolGuard",
+    "SectionPoolGuard$Return"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

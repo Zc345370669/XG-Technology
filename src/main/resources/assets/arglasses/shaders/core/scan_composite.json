@@ -1,0 +1,56 @@
+{
+  "vertex": "arglasses:scan_composite",
+  "fragment": "arglasses:scan_composite",
+  "attributes": [
+    "Position",
+    "UV0"
+  ],
+  "samplers": [
+    {
+      "name": "MaskSampler"
+    }
+  ],
+  "uniforms": [
+    {
+      "name": "TexelSize",
+      "type": "float",
+      "count": 2,
+      "values": [
+        1,
+        1
+      ]
+    },
+    {
+      "name": "LineScale",
+      "type": "float",
+      "count": 1,
+      "values": [
+        1
+      ]
+    },
+    {
+      "name": "HaloStrength",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0.3
+      ]
+    },
+    {
+      "name": "HaloWidth",
+      "type": "float",
+      "count": 1,
+      "values": [
+        4
+      ]
+    },
+    {
+      "name": "HaloSoftness",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0.68
+      ]
+    }
+  ]
+}

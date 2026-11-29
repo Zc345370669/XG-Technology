@@ -1,0 +1,21 @@
+{
+  "type": "arglasses:workbench_shaped",
+  "category": "equipment",
+  "pattern": [
+    " F ",
+    " I ",
+    "   "
+  ],
+  "key": {
+    "F": {
+      "tag": "arglasses:feathers"
+    },
+    "I": {
+      "tag": "arglasses:iron_ingots"
+    }
+  },
+  "result": {
+    "id": "arglasses:recon_bird",
+    "count": 1
+  }
+}

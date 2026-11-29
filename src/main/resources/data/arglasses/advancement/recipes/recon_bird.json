@@ -1,0 +1,36 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "F": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "#arglasses:feathers"
+          }
+        ]
+      }
+    },
+    "I": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "#arglasses:iron_ingots"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "F",
+      "I"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "arglasses:recon_bird"
+    ]
+  }
+}

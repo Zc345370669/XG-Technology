@@ -1,0 +1,39 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="ARGlasses Noncommercial Source-Available License 1.0 (META-INF/LICENSE.txt)"
+[[mods]]
+modId="arglasses"
+version="0.20.9-fusion-alpha"
+displayName="XG Technology"
+logoFile="assets/arglasses/icon.png"
+description="Wearable holographic interfaces and mechanical reconnaissance."
+[[dependencies.arglasses]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.235,21.2)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.arglasses]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.arglasses]]
+modId="phonecore"
+type="optional"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+
+[[mixins]]
+config="arglasses.compat.mixins.json"
+
+[[mixins]]
+config="arglasses.reconbird.mixins.json"
+
+[[mixins]]
+config="arglasses.capture.mixins.json"
+[[mixins]]
+config="arglasses.recipe.mixins.json"

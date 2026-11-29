@@ -1,0 +1,19 @@
+{
+  "sources": [
+    {
+      "type": "single",
+      "resource": "arglasses:gui/slot/background",
+      "sprite": "arglasses:slot/background"
+    },
+    {
+      "type": "single",
+      "resource": "arglasses:gui/slot/frame",
+      "sprite": "arglasses:slot/frame"
+    },
+    {
+      "type": "single",
+      "resource": "arglasses:gui/slot/corners",
+      "sprite": "arglasses:slot/corners"
+    }
+  ]
+}

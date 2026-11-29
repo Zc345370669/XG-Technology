@@ -1,0 +1,365 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.gradle.userdev' version '7.1.38'
+}
+
+group = 'dev.arglasses'
+version = '0.20.9-fusion-alpha'
+base.archivesName = 'XGTechnology'
+base.archivesName = 'ARGlasses'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories { mavenCentral() }
+dependencies { implementation 'net.neoforged:neoforge:21.1.235' }
+
+runs {
+    configureEach { modSource project.sourceSets.main }
+    client {}
+    server { argument '--nogui' }
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.named('jar') {
+    archiveFileName = "XGTechnology_v${project.version}.jar"
+    manifest.attributes('Implementation-Version': project.version)
+    from(files("LICENSE.txt", "LICENSE-BASELINE.txt", "LICENSE-ASSETS.md", "THIRD_PARTY_NOTICES.md", "COPYRIGHT.md")) { into "META-INF" }
+    from("licenses") { into "META-INF/licenses" }
+}
+
+tasks.register('checkCore', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.CoreChecks'
+}
+tasks.named('check') { dependsOn checkCore }
+
+tasks.register('checkPhaseTwo', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.PhaseTwoChecks'
+}
+tasks.named('check') { dependsOn checkPhaseTwo }
+
+tasks.register('checkPhaseThree', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.PhaseThreeChecks'
+}
+tasks.named('check') { dependsOn checkPhaseThree }
+
+tasks.register('checkPhaseFour', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.PhaseFourChecks'
+}
+tasks.named('check') { dependsOn checkPhaseFour }
+
+tasks.register('checkPhaseFive', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.PhaseFiveChecks'
+}
+tasks.named('check') { dependsOn checkPhaseFive }
+
+tasks.register('checkPhaseSix', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.PhaseSixChecks'
+}
+tasks.named('check') { dependsOn checkPhaseSix }
+
+tasks.register('checkPhaseSeven', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.PhaseSevenChecks'
+}
+tasks.named('check') { dependsOn checkPhaseSeven }
+
+tasks.register('checkPhaseEight', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.projection.PhaseEightChecks'
+}
+tasks.named('check') { dependsOn checkPhaseEight }
+
+tasks.register('checkPhaseNine', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.projection.PhaseNineChecks'
+}
+tasks.named('check') { dependsOn checkPhaseNine }
+
+tasks.register('checkPhaseTen', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.ui.backpack.PhaseTenChecks'
+}
+tasks.named('check') { dependsOn checkPhaseTen }
+
+tasks.register('checkPhaseEleven', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.ui.backpack.PhaseElevenChecks'
+}
+tasks.named('check') { dependsOn checkPhaseEleven }
+
+tasks.register('checkPhaseTwelve', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.ui.backpack.PhaseTwelveChecks'
+}
+tasks.named('check') { dependsOn checkPhaseTwelve }
+
+tasks.register('checkPhaseThirteen', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.scan.PhaseThirteenChecks'
+}
+tasks.named('check') { dependsOn checkPhaseThirteen }
+
+tasks.register('checkPhaseFourteen', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.ballistic.PhaseFourteenChecks'
+}
+tasks.named('check') { dependsOn checkPhaseFourteen }
+
+tasks.register('checkPhaseFifteen', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.scan.PhaseFifteenChecks'
+}
+tasks.named('check') { dependsOn checkPhaseFifteen }
+
+// 第十六阶段的预算和布局迁移回归随完整构建执行。
+tasks.register('checkPhaseSixteen', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.scan.PhaseSixteenChecks'
+}
+tasks.named('check') { dependsOn checkPhaseSixteen }
+
+tasks.register('checkPhaseSeventeen', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.scan.PhaseSeventeenChecks'
+}
+tasks.named('check') { dependsOn checkPhaseSeventeen }
+
+// 回归测试随 clean build 执行，包含存档收据、洞穴拓扑及 HUD 文本边界。
+def patchChecks = [
+    Xp: 'dev.arglasses.upgrade.XpUpgradeChecks',
+    Cave: 'dev.arglasses.scan.CaveSweepChecks',
+    Hud: 'dev.arglasses.ui.EffectGridChecks'
+].collect { suffix, entry ->
+    tasks.register("checkPatch${suffix}", JavaExec) {
+        dependsOn testClasses
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = entry
+    }
+}
+tasks.named('check') { dependsOn patchChecks }
+
+// CPU 回归覆盖正交互射线、法向透视以及旧布局迁移。
+tasks.register('checkPhaseEighteen', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.projection.PhaseEighteenChecks'
+}
+tasks.named('check') { dependsOn checkPhaseEighteen }
+
+// 验证状态徽标对齐及高速法向投影和参考投影的一致性。
+tasks.register('checkPhaseEighteenPatch',JavaExec) {
+    dependsOn testClasses
+    classpath=sourceSets.test.runtimeClasspath
+    mainClass='dev.arglasses.projection.PhaseEighteenPatchChecks'
+}
+tasks.named('check') { dependsOn checkPhaseEighteenPatch }
+tasks.register('checkEffectBadges',JavaExec) {
+    dependsOn testClasses
+    classpath=sourceSets.test.runtimeClasspath
+    mainClass='dev.arglasses.ui.EffectBadgeChecks'
+}
+tasks.named('check') { dependsOn checkEffectBadges }
+
+// 独立验证接管事务、可信换弹比例与新版配置。
+tasks.register('checkWeaponPanel', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.display.WeaponPanelChecks'
+}
+tasks.named('check') { dependsOn checkWeaponPanel }
+
+// 验证载具分类、不可关闭的保护以及各车型独立持久化。
+tasks.register('checkVehicles', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.vehicle.VehicleChecks'
+}
+tasks.named('check') { dependsOn checkVehicles }
+
+tasks.register('checkRealtimeIntercept', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.ballistic.RealtimeInterceptChecks'
+}
+tasks.named('check') { dependsOn checkRealtimeIntercept }
+
+// 检查原版眼镜槽的请求重放和回执校验。
+tasks.register('checkEquipmentTransactions', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.equipment.EquipmentTransactionChecks'
+}
+tasks.named('check') { dependsOn checkEquipmentTransactions }
+
+// 检查旧配置、投影启动及旋转面板与命中坐标的一致性。
+tasks.register('checkSpatialUpgrade', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.display.SpatialUpgradeChecks'
+}
+tasks.named('check') { dependsOn checkSpatialUpgrade }
+
+tasks.register('checkHologramFeedback', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.hologram.FeedbackChecks'
+}
+tasks.named('check') { dependsOn checkHologramFeedback }
+
+tasks.register('checkHudTakeover', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.ui.HudTakeoverChecks'
+}
+tasks.named('check') { dependsOn checkHudTakeover }
+
+tasks.register('checkLockMotion', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.ui.LockMotionChecks'
+}
+tasks.named('check') { dependsOn checkLockMotion }
+
+// 将现有纯 Java 回归程序纳入 Gradle check，避免 test NO-SOURCE 被误读为测试通过。
+// 这些测试仅覆盖不依赖 Minecraft 的飞行状态逻辑；不替代 NeoForge 实机测试。
+def regressionLauncher = javaToolchains.launcherFor(java.toolchain)
+def regressionTests = ['FlightRestoreTest', 'FlightStateWireIdTest', 'ShoulderPerchStateTest',
+                       'FlightStateMachineTest', 'FlightTransitionMatrixTest', 'StuckRecoveryTest',
+                       'OwnerIdentityTest', 'dev.arglasses.reconbird.client.HologramProjectionTest']
+def flightTestSources = fileTree('tests') { include '**/*.java' }
+tasks.register('compileFlightRegression', JavaCompile) {
+    source = files(
+        'src/main/java/dev/arglasses/reconbird/module/flight/FlightState.java',
+        'src/main/java/dev/arglasses/reconbird/module/flight/FlightStateMachine.java',
+        'src/main/java/dev/arglasses/reconbird/module/navigation/StuckRecoveryTracker.java',
+        'src/main/java/dev/arglasses/reconbird/module/core/OwnerIdentity.java',
+        'src/main/java/dev/arglasses/reconbird/client/HologramProjection.java',
+        flightTestSources
+    )
+    destinationDirectory = layout.buildDirectory.dir('flight-regression/classes')
+    classpath = files()
+    javaCompiler = javaToolchains.compilerFor(java.toolchain)
+    options.release = 21
+    options.encoding = 'UTF-8'
+}
+regressionTests.each { testName ->
+    tasks.register("run${testName.tokenize('.').last()}", JavaExec) {
+        dependsOn tasks.named('compileFlightRegression')
+        classpath = files(layout.buildDirectory.dir('flight-regression/classes'))
+        javaLauncher = regressionLauncher
+        mainClass = testName
+    }
+}
+tasks.register('verifyFlightRegression') {
+    dependsOn regressionTests.collect { tasks.named("run${it.tokenize('.').last()}") }
+}
+tasks.named('check') { dependsOn tasks.named('verifyFlightRegression') }
+
+tasks.register('verifyModulePersistence', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = regressionLauncher
+    mainClass = 'dev.arglasses.reconbird.ModulePersistenceTest'
+}
+tasks.named('check') { dependsOn tasks.named('verifyModulePersistence') }
+
+tasks.register('verifyNetworkCodecs', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = regressionLauncher
+    mainClass = 'dev.arglasses.reconbird.NetworkCodecTest'
+}
+tasks.named('check') { dependsOn tasks.named('verifyNetworkCodecs') }
+
+tasks.register('verifyBodySweep', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = regressionLauncher
+    mainClass = 'dev.arglasses.reconbird.module.navigation.BodySweepTest'
+}
+tasks.named('check') { dependsOn tasks.named('verifyBodySweep') }
+
+tasks.register('checkCameraProjection', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.client.camera.CameraProjectionChecks'
+}
+tasks.named('check') { dependsOn checkCameraProjection }
+
+tasks.register('checkStageTwentyEight', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.Stage28Checks'
+}
+tasks.named('check') { dependsOn checkStageTwentyEight }
+
+tasks.register('checkSuperbHud', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.ui.SuperbHudChecks'
+}
+tasks.named('check') { dependsOn checkSuperbHud }
+
+tasks.register('checkWeaponAndCamera', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.client.camera.WeaponAndCameraChecks'
+}
+tasks.named('check') { dependsOn checkWeaponAndCamera }
+
+tasks.register('checkAdaptiveOptics', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.client.camera.AdaptiveOpticChecks'
+}
+tasks.named('check') { dependsOn checkAdaptiveOptics }
+
+tasks.register('checkBirdLens', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.client.camera.BirdLensChecks'
+}
+tasks.named('check') { dependsOn checkBirdLens }
+
+tasks.register('checkMapStore', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.client.map.MapStoreChecks'
+}
+tasks.named('check') { dependsOn checkMapStore }
+
+tasks.register('checkMapDetail', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.client.map.MapDetailChecks'
+}
+tasks.named('check') { dependsOn checkMapDetail }
+
+tasks.register('checkIdentification', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.client.camera.IdentificationChecks'
+}
+tasks.named('check') { dependsOn checkIdentification }

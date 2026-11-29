@@ -1,0 +1,36 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "S": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "#arglasses:wooden_sticks"
+          }
+        ]
+      }
+    },
+    "G": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "#arglasses:glass_blocks"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "S",
+      "G"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "arglasses:left_glasses"
+    ]
+  }
+}

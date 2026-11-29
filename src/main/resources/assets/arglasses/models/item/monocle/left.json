@@ -1,0 +1,1352 @@
+{
+  "render_type": "minecraft:translucent",
+  "gui_light": "front",
+  "textures": {
+    "monocle_alloy": "arglasses:item/monocle_alloy",
+    "monocle_optic": "arglasses:item/monocle_optic",
+    "particle": "#monocle_alloy"
+  },
+  "elements": [
+    {
+      "name": "Upper lens rail",
+      "from": [
+        -0.94,
+        8.88,
+        6.8
+      ],
+      "to": [
+        7.05,
+        9.28,
+        7.44
+      ],
+      "faces": {
+        "north": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            8.5,
+            2.5
+          ]
+        },
+        "south": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            8.5,
+            2.5
+          ]
+        },
+        "west": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.25,
+            2.5
+          ]
+        },
+        "east": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.25,
+            2.5
+          ]
+        },
+        "up": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            8.5,
+            2.5
+          ]
+        },
+        "down": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            8.5,
+            2.5
+          ]
+        }
+      }
+    },
+    {
+      "name": "Silver rail inlay",
+      "from": [
+        0.45,
+        9.28,
+        6.87
+      ],
+      "to": [
+        6.8,
+        9.4,
+        7.35
+      ],
+      "faces": {
+        "north": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            6.75,
+            0.5
+          ]
+        },
+        "south": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            6.75,
+            0.5
+          ]
+        },
+        "west": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            1.0,
+            0.5
+          ]
+        },
+        "east": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            1.0,
+            0.5
+          ]
+        },
+        "up": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            6.75,
+            0.5
+          ]
+        },
+        "down": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            6.75,
+            0.5
+          ]
+        }
+      }
+    },
+    {
+      "name": "Outer hinge",
+      "from": [
+        -2.02,
+        7.85,
+        7.68
+      ],
+      "to": [
+        -0.78,
+        9.1,
+        12.5
+      ],
+      "faces": {
+        "north": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.75,
+            3.0
+          ]
+        },
+        "south": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.75,
+            3.0
+          ]
+        },
+        "west": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            5.25,
+            3.0
+          ]
+        },
+        "east": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            5.25,
+            3.0
+          ]
+        },
+        "up": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.75,
+            4.0
+          ]
+        },
+        "down": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.75,
+            4.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Hinge cover",
+      "from": [
+        -1.99,
+        9.08,
+        10.75
+      ],
+      "to": [
+        -0.98,
+        9.3,
+        12.68
+      ],
+      "faces": {
+        "north": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            1.5,
+            0.5
+          ]
+        },
+        "south": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            1.5,
+            0.5
+          ]
+        },
+        "west": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            2.5,
+            0.5
+          ]
+        },
+        "east": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            2.5,
+            0.5
+          ]
+        },
+        "up": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            1.5,
+            1.5
+          ]
+        },
+        "down": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            1.5,
+            1.5
+          ]
+        }
+      }
+    },
+    {
+      "name": "Graphite temple",
+      "from": [
+        -1.94,
+        8.02,
+        12.1
+      ],
+      "to": [
+        -0.99,
+        9.0,
+        20.3
+      ],
+      "faces": {
+        "north": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.5,
+            2.75
+          ]
+        },
+        "south": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.5,
+            2.75
+          ]
+        },
+        "west": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            8.75,
+            2.75
+          ]
+        },
+        "east": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            8.75,
+            2.75
+          ]
+        },
+        "up": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.5,
+            4.0
+          ]
+        },
+        "down": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.5,
+            4.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Temple light channel",
+      "from": [
+        -2.05,
+        8.17,
+        13.7
+      ],
+      "to": [
+        -1.94,
+        8.76,
+        17.92
+      ],
+      "faces": {
+        "north": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.0,
+            2.5
+          ]
+        },
+        "south": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.0,
+            2.5
+          ]
+        },
+        "west": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.0,
+            10.5,
+            8.0,
+            11.75
+          ],
+          "neoforge_data": {
+            "block_light": 15,
+            "sky_light": 15,
+            "ambient_occlusion": false
+          }
+        },
+        "east": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            4.75,
+            2.5
+          ]
+        },
+        "up": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.0,
+            4.0
+          ]
+        },
+        "down": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.0,
+            4.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Angled ear tip",
+      "from": [
+        -1.92,
+        8.03,
+        20.02
+      ],
+      "to": [
+        -1.01,
+        8.99,
+        23.6
+      ],
+      "faces": {
+        "north": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.5,
+            2.75
+          ]
+        },
+        "south": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.5,
+            2.75
+          ]
+        },
+        "west": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            4.0,
+            2.75
+          ]
+        },
+        "east": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            4.0,
+            2.75
+          ]
+        },
+        "up": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.5,
+            4.0
+          ]
+        },
+        "down": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.5,
+            4.0
+          ]
+        }
+      },
+      "rotation": {
+        "origin": [
+          -1.45,
+          8.5,
+          20.16
+        ],
+        "axis": "x",
+        "angle": 22.5
+      }
+    },
+    {
+      "name": "Control housing",
+      "from": [
+        -2.41,
+        6.49,
+        6.67
+      ],
+      "to": [
+        -0.61,
+        9.4,
+        11.72
+      ],
+      "faces": {
+        "north": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            2.25,
+            4.0
+          ]
+        },
+        "south": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            2.25,
+            4.0
+          ]
+        },
+        "west": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            5.5,
+            4.0
+          ]
+        },
+        "east": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            5.5,
+            4.0
+          ]
+        },
+        "up": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            2.25,
+            4.0
+          ]
+        },
+        "down": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            2.25,
+            4.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Titanium upper shell",
+      "from": [
+        -2.54,
+        9.4,
+        6.95
+      ],
+      "to": [
+        -0.48,
+        9.77,
+        11.43
+      ],
+      "faces": {
+        "north": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            2.5,
+            0.5
+          ]
+        },
+        "south": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            2.5,
+            0.5
+          ]
+        },
+        "west": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            5.0,
+            0.5
+          ]
+        },
+        "east": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            5.0,
+            0.5
+          ]
+        },
+        "up": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            2.5,
+            2.0
+          ]
+        },
+        "down": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            2.5,
+            2.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Titanium lower shell",
+      "from": [
+        -2.46,
+        6.18,
+        7.07
+      ],
+      "to": [
+        -0.61,
+        6.51,
+        11.38
+      ],
+      "faces": {
+        "north": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            2.25,
+            0.5
+          ]
+        },
+        "south": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            2.25,
+            0.5
+          ]
+        },
+        "west": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            4.75,
+            0.5
+          ]
+        },
+        "east": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            4.75,
+            0.5
+          ]
+        },
+        "up": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            2.25,
+            2.0
+          ]
+        },
+        "down": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            2.25,
+            2.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rear collar",
+      "from": [
+        -2.26,
+        6.78,
+        11.72
+      ],
+      "to": [
+        -0.68,
+        9.17,
+        12.04
+      ],
+      "faces": {
+        "north": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            2.0,
+            1.75
+          ]
+        },
+        "south": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            2.0,
+            1.75
+          ]
+        },
+        "west": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            1.0,
+            1.75
+          ]
+        },
+        "east": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            1.0,
+            1.75
+          ]
+        },
+        "up": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            2.0,
+            0.5
+          ]
+        },
+        "down": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            0.0,
+            2.0,
+            0.5
+          ]
+        }
+      }
+    },
+    {
+      "name": "Emitter shroud",
+      "from": [
+        -2.28,
+        7.12,
+        6.21
+      ],
+      "to": [
+        -0.46,
+        9.05,
+        6.7
+      ],
+      "faces": {
+        "north": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            2.25,
+            3.5
+          ]
+        },
+        "south": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            2.25,
+            3.5
+          ]
+        },
+        "west": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.0,
+            3.5
+          ]
+        },
+        "east": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.0,
+            3.5
+          ]
+        },
+        "up": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            2.25,
+            2.5
+          ]
+        },
+        "down": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            2.25,
+            2.5
+          ]
+        }
+      }
+    },
+    {
+      "name": "Front status lamp",
+      "from": [
+        -2.12,
+        7.29,
+        6.13
+      ],
+      "to": [
+        -0.62,
+        8.89,
+        6.22
+      ],
+      "faces": {
+        "north": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            9.75,
+            4.75,
+            13.75,
+            8.75
+          ],
+          "neoforge_data": {
+            "block_light": 15,
+            "sky_light": 15,
+            "ambient_occlusion": false
+          }
+        },
+        "south": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            2.0,
+            3.25
+          ]
+        },
+        "west": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.0,
+            3.25
+          ]
+        },
+        "east": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.0,
+            3.25
+          ]
+        },
+        "up": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            2.0,
+            2.5
+          ]
+        },
+        "down": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            2.0,
+            2.5
+          ]
+        }
+      }
+    },
+    {
+      "name": "AR enamel faceplate",
+      "from": [
+        -2.58,
+        6.83,
+        7.35
+      ],
+      "to": [
+        -2.41,
+        9.12,
+        11.38
+      ],
+      "faces": {
+        "north": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.0,
+            3.75
+          ]
+        },
+        "south": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.0,
+            3.75
+          ]
+        },
+        "west": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.0,
+            4.5,
+            9.0,
+            10.0
+          ],
+          "neoforge_data": {
+            "block_light": 15,
+            "sky_light": 15,
+            "ambient_occlusion": false
+          }
+        },
+        "east": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            4.5,
+            3.75
+          ]
+        },
+        "up": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.0,
+            4.0
+          ]
+        },
+        "down": {
+          "texture": "#monocle_alloy",
+          "uv": [
+            0.5,
+            2.0,
+            1.0,
+            4.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Lens bevel 1",
+      "from": [
+        -0.77,
+        5.85,
+        6.54
+      ],
+      "to": [
+        7.15,
+        9.0,
+        6.83
+      ],
+      "faces": {
+        "north": {
+          "texture": "#monocle_optic",
+          "uv": [
+            0.0,
+            0.0,
+            13.75,
+            5.25
+          ],
+          "neoforge_data": {
+            "block_light": 15,
+            "sky_light": 15,
+            "ambient_occlusion": false
+          }
+        },
+        "south": {
+          "texture": "#monocle_optic",
+          "uv": [
+            13.75,
+            0.0,
+            0.0,
+            5.25
+          ]
+        },
+        "west": {
+          "texture": "#monocle_optic",
+          "uv": [
+            0.0,
+            9.0,
+            4.0,
+            10.0
+          ]
+        },
+        "east": {
+          "texture": "#monocle_optic",
+          "uv": [
+            0.0,
+            9.0,
+            4.0,
+            10.0
+          ]
+        },
+        "up": {
+          "texture": "#monocle_optic",
+          "uv": [
+            0.0,
+            9.0,
+            4.0,
+            10.0
+          ]
+        },
+        "down": {
+          "texture": "#monocle_optic",
+          "uv": [
+            0.0,
+            9.0,
+            4.0,
+            10.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Lens bevel 2",
+      "from": [
+        -0.77,
+        5.25,
+        6.54
+      ],
+      "to": [
+        7.006,
+        5.85,
+        6.83
+      ],
+      "faces": {
+        "north": {
+          "texture": "#monocle_optic",
+          "uv": [
+            0.25,
+            5.25,
+            13.75,
+            6.25
+          ],
+          "neoforge_data": {
+            "block_light": 15,
+            "sky_light": 15,
+            "ambient_occlusion": false
+          }
+        },
+        "south": {
+          "texture": "#monocle_optic",
+          "uv": [
+            13.75,
+            5.25,
+            0.25,
+            6.25
+          ]
+        },
+        "west": {
+          "texture": "#monocle_optic",
+          "uv": [
+            0.0,
+            9.0,
+            4.0,
+            10.0
+          ]
+        },
+        "east": {
+          "texture": "#monocle_optic",
+          "uv": [
+            0.0,
+            9.0,
+            4.0,
+            10.0
+          ]
+        },
+        "down": {
+          "texture": "#monocle_optic",
+          "uv": [
+            0.0,
+            9.0,
+            4.0,
+            10.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Lens bevel 3",
+      "from": [
+        -0.626,
+        4.65,
+        6.54
+      ],
+      "to": [
+        6.718,
+        5.25,
+        6.83
+      ],
+      "faces": {
+        "north": {
+          "texture": "#monocle_optic",
+          "uv": [
+            0.75,
+            6.25,
+            13.5,
+            7.25
+          ],
+          "neoforge_data": {
+            "block_light": 15,
+            "sky_light": 15,
+            "ambient_occlusion": false
+          }
+        },
+        "south": {
+          "texture": "#monocle_optic",
+          "uv": [
+            13.5,
+            6.25,
+            0.75,
+            7.25
+          ]
+        },
+        "west": {
+          "texture": "#monocle_optic",
+          "uv": [
+            0.0,
+            9.0,
+            4.0,
+            10.0
+          ]
+        },
+        "east": {
+          "texture": "#monocle_optic",
+          "uv": [
+            0.0,
+            9.0,
+            4.0,
+            10.0
+          ]
+        },
+        "down": {
+          "texture": "#monocle_optic",
+          "uv": [
+            0.0,
+            9.0,
+            4.0,
+            10.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Lens bevel 4",
+      "from": [
+        -0.338,
+        4.2,
+        6.54
+      ],
+      "to": [
+        6.43,
+        4.65,
+        6.83
+      ],
+      "faces": {
+        "north": {
+          "texture": "#monocle_optic",
+          "uv": [
+            1.25,
+            7.25,
+            13.0,
+            8.0
+          ],
+          "neoforge_data": {
+            "block_light": 15,
+            "sky_light": 15,
+            "ambient_occlusion": false
+          }
+        },
+        "south": {
+          "texture": "#monocle_optic",
+          "uv": [
+            13.0,
+            7.25,
+            1.25,
+            8.0
+          ]
+        },
+        "west": {
+          "texture": "#monocle_optic",
+          "uv": [
+            0.0,
+            9.0,
+            4.0,
+            10.0
+          ]
+        },
+        "east": {
+          "texture": "#monocle_optic",
+          "uv": [
+            0.0,
+            9.0,
+            4.0,
+            10.0
+          ]
+        },
+        "down": {
+          "texture": "#monocle_optic",
+          "uv": [
+            0.0,
+            9.0,
+            4.0,
+            10.0
+          ]
+        }
+      }
+    }
+  ],
+  "display": {
+    "gui": {
+      "rotation": [
+        18,
+        140,
+        -8
+      ],
+      "translation": [
+        -5.57,
+        0.42,
+        0
+      ],
+      "scale": [
+        0.65,
+        0.65,
+        0.65
+      ]
+    },
+    "ground": {
+      "translation": [
+        0,
+        2,
+        0
+      ],
+      "scale": [
+        0.53,
+        0.53,
+        0.53
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        155,
+        0
+      ],
+      "translation": [
+        3.5,
+        0,
+        0
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        140,
+        10
+      ],
+      "translation": [
+        0,
+        3,
+        0
+      ],
+      "scale": [
+        0.77,
+        0.77,
+        0.77
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        220,
+        -10
+      ],
+      "translation": [
+        0,
+        3,
+        0
+      ],
+      "scale": [
+        0.77,
+        0.77,
+        0.77
+      ]
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.arglasses.core.recipe.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["CraftingGridMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

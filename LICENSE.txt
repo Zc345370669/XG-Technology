@@ -1,0 +1,71 @@
+ARGlasses Noncommercial Source-Available License, version 1.0
+ARGlasses 非商业源码开放许可证 1.0
+
+1. Scope and rights. “Project” means the ARGlasses code and assets distributed
+   under this notice. “Rights holder” means each person or entity legally able
+   to license the relevant material. This license grants only rights each
+   grantor holds and may grant. Material with another license, and copies
+   already lawfully licensed on other terms, keep those terms. See
+   LICENSE-ASSETS.md, THIRD_PARTY_NOTICES.md and COPYRIGHT.md for scope.
+2. Permission. You may use, study, reproduce, and modify the Project free of
+   charge for noncommercial purposes. You may make add-ons and compatibility
+   mods, and distribute the original release, modified versions, and
+   source-available derivatives without charge, including in free modpacks.
+   Independently authored add-ons that contain no Project material may use
+   their own terms.
+3. Distribution. Preserve original authorship, copyright and license notices.
+   Mark changes and use a distinct name or clear unofficial label for modified
+   distributions. Provide complete corresponding Project derivative source,
+   assets required to rebuild, and build scripts to recipients at no charge
+   under this license, either with binaries or via an accessible link. Keep
+   separately licensed materials and notices under their existing terms.
+   You may identify the Project truthfully. Do not claim official status,
+   authorship or endorsement you do not have.
+4. Restrictions and exceptions. Without separate prior written permission from
+   the applicable rights holder, do not sell the Project or its derivatives,
+   charge for their distribution or access, or port, mirror, upload or
+   repackage them for distribution through NetEase's Minecraft China Edition
+   Resource Center, including through free channels. Do not extract protected
+   models, textures, animations or other assets for commercial resale.
+   Monetized videos, livestreams and related editorial or creative content
+   may earn advertising income without a separate license when they do not
+   offer paid Project distribution or access. Any other authorized exception
+   is limited to its written terms. Mandatory local legal exceptions remain
+   available.
+5. Termination. Your rights under this license terminate automatically upon
+   material breach. The rights holder may reinstate them in writing. Existing
+   rights of recipients who remain in compliance are unaffected. Copyright
+   notices, attribution and the disclaimer survive termination.
+6. Disclaimer. To the maximum extent permitted by applicable law, the Project
+   is provided as is, without warranties, including merchantability, fitness
+   for a particular purpose, and noninfringement. The rights holders and
+   contributors are not liable for loss or damages arising from use or
+   distribution, except where liability cannot lawfully be excluded.
+7. Language. The English and Chinese versions express the same terms. If a
+   discrepancy remains after reading both together, the English text controls
+   to the extent permitted by law.
+
+1. 范围与权利。“项目”指以本声明分发的 ARGlasses 代码及资源。“权利人”指依法有权
+   授权相应内容的个人或机构。每位授权方仅授予自己依法享有并有权授予的权利。
+   单独授权的内容及此前已依法获得其他许可的副本继续适用其原条款。适用范围见
+   LICENSE-ASSETS.md、THIRD_PARTY_NOTICES.md 与 COPYRIGHT.md。
+2. 许可。你可免费为非商业目的使用、学习、复制和修改本项目，并制作附属或兼容模组。
+   你可免费分发原版、修改版及公开相应源码的衍生版本，也可把它们收录于免费整合包。
+   自行独立创作且未纳入本项目内容的附属模组可采用自己的条款。
+3. 分发。保留原作者署名、版权及许可证声明。分发修改版时应标明改动，并使用有区别的
+   名称或醒目的非官方标识。须将对应的完整衍生源码、复现构建所需资源与构建脚本
+   随二进制附送或通过可访问的链接向接收者免费提供，并采用本许可证。单独授权内容及
+   声明继续遵循原条款。可据实指称本项目，不得冒充官方、原作者或虚称获得背书。
+4. 限制与例外。未经适用权利人事先书面许可，不得出售本项目及其衍生版本，不得对其
+   分发或访问收费，不得搬运、镜像、移植、上传或重新打包至网易《我的世界》中国版
+   资源中心分发，包括免费渠道。不得提取受保护的模型、贴图、动画等资源用于商业
+   倒卖。视频、直播及相关新闻或创作内容可以获得广告收益，但不得以此方式收费
+   分发项目或销售项目访问权限。书面授权例外仅在约定范围内有效。法律规定的强制
+   例外仍然适用。
+5. 终止。实质性违反条款时，本许可自动终止。权利人可书面恢复许可。持续合规的接收者
+   已取得的权利不受影响。版权、署名及免责声明在终止后仍有效。
+6. 免责声明。在适用法律允许的最大范围内，项目按现状提供，不作任何保证，包括适销性、
+   特定用途适用性和不侵权保证。除法律不得排除的责任外，权利人及贡献者不承担因
+   使用或分发项目造成的损失或损害。
+7. 语言。中英文表述相同条款。如结合两种文本理解后仍有差异，在法律允许范围内以
+   英文为准。

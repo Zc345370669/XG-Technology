@@ -1,0 +1,4 @@
+ARGlasses
+All Rights Reserved
+
+本工程沿用原始 NeoForge 模组元数据所声明的 All Rights Reserved。交付没有更改原作权利归属或新增公共使用、修改及再分发许可。构建器、平台和其他组件分别遵循其原许可。详见 THIRD-PARTY.md。
