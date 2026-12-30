@@ -17,13 +17,13 @@ public final class PhaseSixChecks {
         var size = BackpackLayout.size(base, Module.STORAGE);
         var grid = BackpackInput.grid(size.width(), size.height(), StorageCapacity.PANEL_SLOTS, 0);
         check(grid.columns() == 9 && grid.rows() == 8 && grid.end() == 72, "Default is a full 9×8 storage grid");
-        check(StorageCapacity.BACKPACK_EXTRA + StorageCapacity.MAIN_SLOTS == 72 && StorageCapacity.BACKPACK_EXTRA == 45,
+        check(StorageCapacity.PANEL_SLOTS==135 && StorageCapacity.BACKPACK_EXTRA==108,
                 "Hotbar is separate from the 72 tray slots");
         int firstGlasses = 46 + StorageCapacity.BACKPACK_EXTRA;
         var ids = new HashSet<Integer>();
         for (int i = 0; i < firstGlasses; i++)
             if (BackpackLayout.slotModule(i, firstGlasses) == Module.STORAGE) ids.add(i);
-        check(ids.size() == 72 && ids.contains(90) && !ids.contains(45) && !ids.contains(44), "72 unique native slot IDs");
+        check(ids.size() == 135 && ids.contains(153) && !ids.contains(45) && !ids.contains(44), "Native slot IDs remain unique at 144 total capacity");
         var narrow = BackpackInput.grid(132, 80, 72, 999);
         check(narrow.columns() == 6 && narrow.rows() == 3 && narrow.end() == 72 && narrow.first() == 54,
                 "Reflow and final scroll position expose the tail");

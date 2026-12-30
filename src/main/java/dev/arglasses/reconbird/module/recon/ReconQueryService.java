@@ -12,7 +12,7 @@ public final class ReconQueryService {
     public record Snapshot(Vec3 origin, float yaw, float pitch, UUID target,
                            Vec3 targetPosition, int visibleCount, long scanTick) {}
     public static Snapshot snapshot(ServerPlayer player, ReconBirdEntity bird) {
-        if (!BirdCommandService.authorized(player, bird)) return null;
+        if (!BirdCommandService.controlAuthorized(player, bird)) return null;
         ReconCameraModule camera = bird.getBirdModules().require("recon_camera", ReconCameraModule.class);
         return new Snapshot(camera.cameraOrigin(bird), camera.cameraYaw(bird), camera.cameraPitch(bird),
                 camera.nearestTarget(), camera.lastKnownPosition(), camera.visibleCount(), camera.lastScanTick());

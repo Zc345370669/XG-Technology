@@ -17,11 +17,15 @@ import java.util.List;
 /** 集中权限校验，便于后续命令、物品交互和网络包复用。 */
 public final class BirdCommandService {
     private BirdCommandService() {}
-    private static final double MAX_COMMAND_DISTANCE_SQR = 128.0 * 128.0;
     public static boolean authorized(ServerPlayer player, ReconBirdEntity bird) {
         return bird != null && bird.isAlive() && !bird.isRemoved()
                 && availableOwner(player, bird)
-                && player.distanceToSqr(bird) <= MAX_COMMAND_DISTANCE_SQR;
+                && player.distanceToSqr(bird) <= dev.arglasses.core.smart.PlayerTech.communicationsSquared(player);
+    }
+
+    /** 遥控租约与新的人为指令要求佩戴；飞行中的安全任务使用原本的所有权校验。 */
+    public static boolean controlAuthorized(ServerPlayer player, ReconBirdEntity bird) {
+        return authorized(player,bird) && dev.arglasses.equipment.Equipment.canEquip(dev.arglasses.equipment.Equipment.worn(player));
     }
 
     public static boolean availableOwner(ServerPlayer player, ReconBirdEntity bird) {
@@ -42,7 +46,8 @@ public final class BirdCommandService {
     }
     public static boolean follow(ServerPlayer player, ReconBirdEntity bird, boolean enabled) {
         if (!authorized(player, bird)) return false;
-        if (enabled) { stopTransientControl(bird); cancelOrbit(bird); }
+        if (enabled) { stopTransientControl(bird); cancelOrbit(bird); autonomy(bird).clearHold(); }
+        else autonomy(bird).returned();
         return bird.getBirdModules().require("owner_follow", OwnerFollowModule.class).setEnabled(bird, enabled);
     }
     public static boolean flyTo(ServerPlayer player, ReconBirdEntity bird, Vec3 destination) {
@@ -52,6 +57,7 @@ public final class BirdCommandService {
         bird.getBirdModules().require("owner_recall", OwnerRecallModule.class).cancel(bird);
         bird.getBirdModules().require("patrol_return", PatrolReturnModule.class).stop(bird);
         bird.getBirdModules().require("owner_follow", OwnerFollowModule.class).setEnabled(bird, false);
+        autonomy(bird).clearHold();
         return bird.getBirdModules().require("flight", FlightModule.class).flyTo(bird, destination);
     }
     /** 地图任务在服务端验证局部绕行结果，失败时保留现有任务。 */
@@ -64,6 +70,10 @@ public final class BirdCommandService {
     }
 
     public static boolean patrol(ServerPlayer player, ReconBirdEntity bird, List<Vec3> points) {
+        return patrol(player, bird, points, true);
+    }
+
+    public static boolean patrol(ServerPlayer player, ReconBirdEntity bird, List<Vec3> points, boolean repeat) {
         if (!authorized(player, bird) || points == null || points.isEmpty() || points.size() > 16) return false;
         // Validate even for internal callers, not only for network packets.
         for (Vec3 point : points) {
@@ -74,7 +84,8 @@ public final class BirdCommandService {
         cancelOrbit(bird);
         bird.getBirdModules().require("owner_recall", OwnerRecallModule.class).cancel(bird);
         bird.getBirdModules().require("owner_follow", OwnerFollowModule.class).setEnabled(bird, false);
-        return bird.getBirdModules().require("patrol_return", PatrolReturnModule.class).startPatrol(bird, points);
+        autonomy(bird).clearHold();
+        return bird.getBirdModules().require("patrol_return", PatrolReturnModule.class).startPatrol(bird, points, repeat);
     }
     public static boolean returnHome(ServerPlayer player, ReconBirdEntity bird) {
         if (!authorized(player, bird)) return false;
@@ -94,11 +105,16 @@ public final class BirdCommandService {
     }
     public static boolean orbit(ServerPlayer player, ReconBirdEntity bird, boolean fixed) {
         if (!stop(player, bird)) return false;
+        autonomy(bird).clearHold();
         bird.getBirdModules().require("orbit", OrbitModule.class)
                 .start(bird, fixed ? OrbitModule.Mode.FIXED : OrbitModule.Mode.PLAYER,
                         fixed ? bird.position().subtract(0, dev.arglasses.core.config.ReconFlightConfig.HEIGHT.get(), 0) : player.position());
         return true;
     }
+    public static AutonomyModule autonomy(ReconBirdEntity bird) {
+        return bird.getBirdModules().require("autonomy", AutonomyModule.class);
+    }
+
     public static void cancelOrbit(ReconBirdEntity bird) {
         bird.getBirdModules().require("orbit", OrbitModule.class).stop(bird);
     }
@@ -124,6 +140,7 @@ public final class BirdCommandService {
         cancelOrbit(bird);
         bird.getBirdModules().require("owner_recall", OwnerRecallModule.class).cancel(bird);
         bird.getBirdModules().require("owner_follow", OwnerFollowModule.class).setEnabled(bird, false);
+        autonomy(bird).returned();
         return bird.getBirdModules().require("patrol_return", PatrolReturnModule.class).stop(bird);
     }
 }

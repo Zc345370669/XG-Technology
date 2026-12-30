@@ -14,6 +14,7 @@ public final class EnergyModule implements BirdModule {
     private boolean requestedRecall;
 
     @Override public String id() { return "energy"; }
+    public boolean empty(){return charge<=0;}
     public boolean low() { return charge<=RESERVE; }
     public int percent() { return Math.round(100f*charge/CAPACITY); }
 
@@ -26,16 +27,23 @@ public final class EnergyModule implements BirdModule {
         }
         if (charge>0) charge--;
         if (!low()) return;
-        if (!requestedRecall || bird.tickCount%40==0) {
+        if (charge>0&&(!requestedRecall || bird.tickCount%40==0)) {
             requestedRecall=true;
             var owner=BirdCommandService.loadedOwner(bird);
             if (!bird.getBirdModules().require("owner_recall",OwnerRecallModule.class).active())
                 BirdCommandService.recall(owner,bird);
         }
-        if (charge==0 && flight.state()!=FlightState.LANDING) {
+        // 即使其他模块已经启动降落，也必须终止旧的巡逻、跟随及遥控。
+        // 否则下一刻的临时目标可能将耗尽电量的机体重新拉回起飞状态。
+        if (charge==0) {
+            dev.arglasses.reconbird.module.control.RemoteFlightController.stop(bird);
+            bird.getBirdModules().require("owner_follow",OwnerFollowModule.class).setEnabled(bird,false);
+            bird.getBirdModules().require("patrol_return",PatrolReturnModule.class).stop(bird);
+            BirdCommandService.autonomy(bird).returned();
+            bird.getBirdModules().require("owner_recall",OwnerRecallModule.class).cancel(bird);
             BirdCommandService.cancelOrbit(bird);
             bird.getBirdModules().require("navigation",NavigationModule.class).clearTarget();
-            flight.requestState(FlightState.LANDING);
+            if(flight.state()!=FlightState.LANDING)flight.requestState(FlightState.LANDING);
         }
     }
 

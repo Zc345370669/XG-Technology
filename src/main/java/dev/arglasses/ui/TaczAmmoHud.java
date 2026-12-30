@@ -2,6 +2,7 @@ package dev.arglasses.ui;
 
 import com.mojang.logging.LogUtils;
 import dev.arglasses.display.AmmoMotion;
+import dev.arglasses.display.Ammunition;
 import dev.arglasses.display.TaczFeedback;
 import dev.arglasses.display.TaczPanelSource;
 import dev.arglasses.display.WeaponHudMotion;
@@ -29,8 +30,9 @@ final class TaczAmmoHud {
     static final ResourceLocation KILL_LAYER = ResourceLocation.fromNamespaceAndPath("tacz", "tac_kill_amount_overlay");
     private static final WeaponHudMotion MOTION = new WeaponHudMotion();
     private static final AmmoMotion ROUNDS = new AmmoMotion();
+    private static final dev.arglasses.display.ReloadReveal RESERVE = new dev.arglasses.display.ReloadReveal();
     private static Reading stowedWeapon;
-    private static GuiGraphics panelGraphics;
+    private static GuiGraphics panelGraphics, numbersGraphics, statusGraphics;
     private static boolean drewKills;
     private static float swayX, swayY, lastYaw, lastPitch;
     private static final boolean PROFILE = Boolean.getBoolean("arglasses.weaponProfile");
@@ -47,7 +49,7 @@ final class TaczAmmoHud {
 
     static void reset() {
         sampled = stowedWeapon = null;
-        panelGraphics = null;
+        panelGraphics = numbersGraphics = statusGraphics = null;
         drewKills = false;
         swayX = swayY = 0;
         weapon = null;
@@ -55,11 +57,12 @@ final class TaczAmmoHud {
         slot = -1;
         flashed = 0;
         ROUNDS.reset();
+        RESERVE.reset();
         wasReloading = false;
     }
 
     static void beginFrame() {
-        panelGraphics = null;
+        panelGraphics = numbersGraphics = statusGraphics = null;
         drewKills = false;
     }
 
@@ -79,22 +82,23 @@ final class TaczAmmoHud {
         slot = -1;
         wasReloading = false;
         ROUNDS.reset();
+        RESERVE.reset();
     }
 
     static void sample(Minecraft mc, WeaponReadout.Ammo ammo) {
         var player = mc.player;
-        if (player == null) {
+        if (player == null || !player.isAlive() || dev.arglasses.equipment.Equipment.kind(dev.arglasses.equipment.Equipment.worn(player)) == null) {
             reset();
             return;
         }
         long now = Util.getMillis();
-        if (ammo == null || ammo.nativeAmmo() == null) {
+        if (ammo == null) {
             if (TaczPanelSource.weaponId(player.getMainHandItem()) == null) setDown(now);
             else reset();
             return;
         }
         var held = player.getMainHandItem();
-        var id = ammo.nativeAmmo().weapon();
+        var id = ammo.nativeAmmo() == null ? TaczPanelSource.weaponId(held) : ammo.nativeAmmo().weapon();
         if (id == null) {
             reset();
             return;
@@ -110,6 +114,7 @@ final class TaczAmmoHud {
         if (changed) {
             flashed = 0;
             ROUNDS.reset();
+            RESERVE.reset();
             stowedWeapon = null;
             MOTION.equip(now);
             lastYaw = player.getYRot();
@@ -130,6 +135,7 @@ final class TaczAmmoHud {
         } else if (!changed && wasReloading) {
             MOTION.endReload(now);
         }
+        RESERVE.observe(reloading, ammoFor(current).reserve());
         ROUNDS.observe(current.current(), current.inventoryFeed() ? 0 : current.capacity(), reloading,
                 ammo.cooldown() || flashed > 0 && now - flashed < 300, now);
         sampled = current;
@@ -143,71 +149,79 @@ final class TaczAmmoHud {
         return mc.player != null && mc.player.getVehicle() == null && mc.screen == null
                 && ClientEvents.visible() && !mc.options.hideGui
                 && !mc.isPaused() && ClientEvents.mainHudFrame(mc) && PipCapture.pass() == PipCapture.Pass.WORLD
-                && !dev.arglasses.compat.Compatibility.phoneActive(mc) && ClientEvents.allows(Feature.AMMO)
-                && ClientEvents.componentVisible(LayoutSettings.Element.AMMO)
-                && ClientEvents.projection().ammoNumbers
-                && ClientEvents.projection().takeover.enabled(dev.arglasses.vehicle.TakeoverSettings.Toggle.TACZ)
-                && ClientEvents.projection().takeover.enabled(dev.arglasses.vehicle.TakeoverSettings.Toggle.NUMBERS);
+                && !dev.arglasses.compat.Compatibility.phoneActive(mc)
+                && ClientEvents.projection().takeover.enabled(dev.arglasses.vehicle.TakeoverSettings.Toggle.TACZ);
     }
 
-    /** NeoForge 只在此方法已经提交可见数字之后取消当前 TaCZ 信息层。 */
-    static boolean renderReplacement(GuiGraphics g, Minecraft mc, boolean hostCanceled) {
+    /** TaCZ 把弹量和武器信息放在同一层。分别记下真实提交，部分成功由宿主的对应绘制点读取。 */
+    static boolean renderReplacement(GuiGraphics g, Minecraft mc) {
         var state = sampled;
-        if (state == null || !active(mc) || hostCanceled) {
-            if (PROFILE && mc.player != null && net.minecraft.core.registries.BuiltInRegistries.ITEM
-                    .getKey(mc.player.getMainHandItem().getItem()).getNamespace().equals("tacz")) {
-                var ammo = ClientEvents.display().ammo();
-                diagnose(hostCanceled ? "host-canceled" : !active(mc) ? "disabled"
-                        : ammo == null ? "ammo-unavailable" : ammo.nativeAmmo() == null
-                        ? "counters-unavailable" : "reading-unavailable");
-            }
-            return false;
-        }
-        var options = ClientEvents.projection().weapon;
-        boolean sameStack = slot == mc.player.getInventory().selected && stack == mc.player.getMainHandItem()
-                && TaczPanelSource.stillHeld(stack, weapon);
+        if (state == null || !active(mc) || !hasCurrentGun(mc)) return false;
+        var settings = ClientEvents.projection();
+        var options = settings.weapon;
         if (state.scoped() && options.aim == Aim.HOST) return false;
-        if (!WeaponPanelPolicy.canReplaceCount(sameStack, hostCanceled, options.fields.contains(Field.AMMO),
-                state.current(), state.capacity(), state.inventoryFeed())) {
-            diagnose(!sameStack ? "changed-stack" : "options-or-readings");
-            return false;
-        }
+        boolean sameStack = slot == mc.player.getInventory().selected && TaczPanelSource.stillHeld(stack, weapon);
+        if (!sameStack) return false;
+
         long start = PROFILE ? System.nanoTime() : 0;
-        boolean drawn = WeaponPanelPolicy.commit(() -> {
-            try {
-                var style = ClientEvents.layout().get(LayoutSettings.Element.AMMO);
-                long now = Util.getMillis();
-                float scale = state.scoped() && options.aim == Aim.SHRINK ? .84f : 1;
-                float alpha = state.scoped() && options.aim == Aim.FADE ? .68f : 1;
-                String reserve = !options.fields.contains(Field.RESERVE) ? null
-                        : state.infiniteReserve() ? "∞" : state.reserve() >= 0 ? Integer.toString(state.reserve()) : null;
-                if (!StackedAmmoHud.draw(g, style, ROUNDS, now, state.current(), state.inventoryFeed() ? 0 : state.capacity(),
-                        scale, alpha, options.fields.contains(Field.WARNING), null, reserve)) return false;
-                drawPanel(g, options, state, now);
-                return true;
-            } catch (RuntimeException | LinkageError problem) {
-                if (!reportedFault) {
-                    reportedFault = true;
-                    LogUtils.getLogger().warn("ARGlasses 武器面板绘制失败，保留当前帧 TaCZ 信息层", problem);
-                }
-                throw problem;
-            }
-        });
-        diagnose(drawn ? "committed" : "placement");
-        if (drawn && PROFILE) {
+        long now = Util.getMillis();
+        boolean canDrawNumbers = ClientEvents.allows(Feature.AMMO)
+                && ClientEvents.componentVisible(LayoutSettings.Element.AMMO)
+                && settings.ammoNumbers && settings.takeover.enabled(dev.arglasses.vehicle.TakeoverSettings.Toggle.NUMBERS)
+                && state.current() >= 0;
+        if (canDrawNumbers && drawSafely(() -> {
+            var style = ClientEvents.layout().get(LayoutSettings.Element.AMMO);
+            float scale = state.scoped() && options.aim == Aim.SHRINK ? .84f : 1;
+            float alpha = state.scoped() && options.aim == Aim.FADE ? .68f : 1;
+            return StackedAmmoHud.draw(g, style, ROUNDS, now, ammoFor(state), RESERVE, state.current(),
+                    state.inventoryFeed() ? 0 : state.capacity(), scale, alpha, options.fields.contains(Field.WARNING));
+        })) numbersGraphics = g;
+
+        if (drawSafely(() -> drawPanel(g, options, state, now))) statusGraphics = g;
+
+        boolean both = replacedNumbers(g) && replacedStatus(g);
+        diagnose(both ? "committed" : replacedNumbers(g) ? "numbers-only" : replacedStatus(g) ? "status-only" : "host-fallback");
+        if ((both || replacedNumbers(g) || replacedStatus(g)) && PROFILE) {
             renderNanos += System.nanoTime() - start;
             if (++measuredFrames == 120) {
-                LogUtils.getLogger().info("AR 武器面板 CPU 提交均值 {} ms，PiP 装载={}，ADS={}，几何={}",
-                        renderNanos / 120_000_000d, dev.arglasses.scan.OpticScan.pipInstalled(), state.scoped(),
-                        ClientEvents.projection().geometry);
+                LogUtils.getLogger().info("AR 武器面板 CPU 提交均值 {} ms；ADS={}；几何={}",
+                        renderNanos / 120_000_000d, state.scoped(), settings.geometry);
                 measuredFrames = 0;
                 renderNanos = 0;
             }
         }
-        return drawn;
+        return both;
     }
 
-    private static void drawPanel(GuiGraphics g, WeaponPanelOptions options, Reading state, long now) {
+    private static boolean drawSafely(java.util.function.BooleanSupplier draw) {
+        return WeaponPanelPolicy.commit(() -> {
+            try {
+                return draw.getAsBoolean();
+            } catch (RuntimeException | LinkageError problem) {
+                if (!reportedFault) {
+                    reportedFault = true;
+                    LogUtils.getLogger().warn("ARGlasses 武器 HUD 绘制失败，保留 TaCZ 对应信息", problem);
+                }
+                throw problem;
+            }
+        });
+    }
+
+    static Reading captureReading() { return sampled; }
+    static boolean captureNumbers() { return numbersGraphics != null; }
+    static boolean captureStatus() { return statusGraphics != null; }
+    static boolean captureCommitted() { return captureNumbers() && captureStatus(); }
+
+    static boolean replacedNumbers(GuiGraphics g) { return numbersGraphics == g; }
+    static boolean replacedStatus(GuiGraphics g) { return statusGraphics == g; }
+    
+    private static Ammunition ammoFor(Reading state) {
+        return state.inventoryFeed()
+                ? (state.infiniteReserve() ? Ammunition.infinite() : Ammunition.direct(state.current()))
+                : Ammunition.magazine(state.current(), state.reserve(), state.infiniteReserve());
+    }
+
+    private static boolean drawPanel(GuiGraphics g, WeaponPanelOptions options, Reading state, long now) {
         var style = ClientEvents.layout().get(LayoutSettings.Element.WEAPON_PANEL);
         float strength = strength(style);
         var frame = MOTION.frame(now, options.speed, strength);
@@ -219,8 +233,9 @@ final class TaczAmmoHud {
                 panelGraphics = g;
                 drewKills = true;
             }
-            return;
+            return false;
         }
+        if (!ClientEvents.componentVisible(LayoutSettings.Element.WEAPON_PANEL)) return false;
         if (WeaponInfoPanel.draw(g, style, state, options, frame, -1, kills, swayX * strength, swayY * strength)) {
             panelGraphics = g;
             drewKills = kills > 0;
@@ -232,7 +247,9 @@ final class TaczAmmoHud {
                         WeaponVehicleHudTakeoverManager.Source.TACZ_INFORMATION,
                         WeaponVehicleHudTakeoverManager.Status.ACTIVE, WeaponVehicleHudTakeoverManager.Reason.REPLACED);
             }
+            return true;
         }
+        return false;
     }
 
     static boolean replacedKills(GuiGraphics g) { return panelGraphics == g && drewKills; }

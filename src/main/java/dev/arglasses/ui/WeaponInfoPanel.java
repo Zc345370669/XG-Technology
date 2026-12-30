@@ -107,6 +107,12 @@ final class WeaponInfoPanel {
             label(g, key("low"), 48, 23, 48, style.argb(alpha, signal));
         }
 
+        if (weapon.reloadStage() == null && fields.contains(Field.ATTACHMENTS)
+                && weapon.laser() != dev.arglasses.compat.TaczAddonLaser.Status.NONE && weapon.current()>3) {
+            label(g,key(weapon.laser() == dev.arglasses.compat.TaczAddonLaser.Status.ON ? "laser_on" : "laser_off"),
+                    48,23,51,style.argb(alpha,accent));
+        }
+
         if (heat >= 0) {
             int heatColor = heat > .65f ? 0xff9873 : accent;
             int heatY = weapon.reloadStage() != null && fields.contains(Field.RELOAD) ? 45 : 35;
@@ -130,10 +136,6 @@ final class WeaponInfoPanel {
         if (weapon.reloadMillis() > 0) {
             label(g, Component.translatable("aim.arglasses.time_compact", weapon.reloadMillis()), 8, 35, 45,
                     style.argb(alpha * .9f, color));
-        }
-        if (!weapon.infiniteReserve() && !weapon.inventoryFeed() && weapon.reserve() >= 0
-                && options.fields.contains(Field.RESERVE) && weapon.heatRatio() < 0) {
-            label(g, key("reload_reserve", weapon.reserve()), 8, 46, 79, style.argb(alpha * .76f, color));
         }
         if (weapon.reloadProgress() >= 0) {
             bar(g, 55, 39, 72, weapon.reloadProgress(), style.argb(alpha * .39f, color), style.argb(alpha, color));

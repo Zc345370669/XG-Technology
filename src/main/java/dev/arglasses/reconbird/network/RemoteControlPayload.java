@@ -11,13 +11,18 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** 客户端仅提交控制意图；服务端重新检查主人、距离和实体状态。 */
-public record RemoteControlPayload(BirdRequest request, byte forward, byte turn, byte vertical, float yaw, float pitch, boolean active)
+public record RemoteControlPayload(BirdRequest request, byte forward, byte turn, byte vertical, float yaw, float pitch, boolean active, boolean boost, boolean brake)
         implements CustomPacketPayload {
-    public static final Type<RemoteControlPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(ARReconBird.MOD_ID, "remote_flight"));
+    public static final Type<RemoteControlPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(ARReconBird.MOD_ID, "remote_flight_cp5"));
     public static final StreamCodec<RegistryFriendlyByteBuf, RemoteControlPayload> STREAM_CODEC = StreamCodec.of(
             (buf, msg) -> { msg.request().write(buf); buf.writeByte(msg.forward); buf.writeByte(msg.turn);
-                buf.writeByte(msg.vertical); buf.writeFloat(msg.yaw); buf.writeFloat(msg.pitch); buf.writeBoolean(msg.active); },
-            buf -> new RemoteControlPayload(BirdRequest.read(buf), buf.readByte(), buf.readByte(), buf.readByte(), buf.readFloat(), buf.readFloat(), buf.readBoolean()));
+                buf.writeByte(msg.vertical); buf.writeFloat(msg.yaw); buf.writeFloat(msg.pitch); buf.writeBoolean(msg.active); buf.writeBoolean(msg.boost); buf.writeBoolean(msg.brake); },
+            buf -> new RemoteControlPayload(BirdRequest.read(buf), buf.readByte(), buf.readByte(), buf.readByte(), buf.readFloat(), buf.readFloat(), buf.readBoolean(),buf.readBoolean(),buf.readBoolean()));
+
+    /** 保留旧调用签名。turn 槽现在是横向轴，正值表示视角右侧。 */
+    public RemoteControlPayload(BirdRequest request,byte forward,byte turn,byte vertical,float yaw,float pitch,boolean active){
+        this(request,forward,turn,vertical,yaw,pitch,active,false,false);
+    }
     @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     public boolean validInput() {
         return Math.abs(forward) <= 1 && Math.abs(turn) <= 1 && Math.abs(vertical) <= 1

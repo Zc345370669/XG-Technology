@@ -79,7 +79,11 @@ public final class ReconBirdItem extends Item {
         bird.getBirdModules().require("flight", FlightModule.class)
                 .beginDeployment(bird, look.scale(0.85).add(0, 0.28, 0));
         var orbit = bird.getBirdModules().require("orbit", dev.arglasses.reconbird.module.navigation.OrbitModule.class);
-        orbit.start(bird, dev.arglasses.reconbird.module.navigation.OrbitModule.Mode.PLAYER, player.position());
+        var autonomy = dev.arglasses.reconbird.module.navigation.BirdCommandService.autonomy(bird);
+        autonomy.clearHold();
+        if (autonomy.settings().idle() == dev.arglasses.reconbird.module.navigation.AutonomyModule.Behavior.FOLLOW)
+            orbit.startSmart(bird, player.position());
+        bird.unfolding();
         var swept = bird.getBoundingBox().expandTowards(look.scale(.55));
         if (!dev.arglasses.reconbird.module.navigation.NavigationModule.isBodySweepAvailable(bird, swept)
                 || !server.noBlockCollision(bird, swept) || !server.getWorldBorder().isWithinBounds(bird.getBoundingBox())

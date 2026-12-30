@@ -64,6 +64,7 @@ final class MapGrid {
         return true;
     }
 
+    java.util.Set<Long> knownKeys(){return java.util.Collections.unmodifiableSet(chunks.keySet());}
     int size() { return size; }
     int chunks() { return chunks.size(); }
     void clear() { chunks.clear(); size = 0; }

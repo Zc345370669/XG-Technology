@@ -9,7 +9,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.attachment.AttachmentType;
-import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import java.util.Collection;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import org.jetbrains.annotations.Nullable;
@@ -104,16 +104,19 @@ public final class Equipment {
         ItemStack copy = migrateLegacy(stack).copy();
         if (!copy.isEmpty()) GlassesNames.assign(copy, player.getRandom());
         player.setData(WORN, copy);
+        if(!copy.isEmpty()) {
+            dev.arglasses.core.smart.PlayerTech.migrate(player);
+            dev.arglasses.core.smart.PlayerTech.sync(player,0);
+        }
     }
 
-    public static void onDeathDrops(LivingDropsEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+    public static void appendDeathDrop(ServerPlayer player,Collection<ItemEntity> drops) {
         ItemStack stack = worn(player);
         if (stack.isEmpty() || player.level().getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_KEEPINVENTORY)
                 || player.isSpectator()) return;
         ItemEntity drop = new ItemEntity(player.level(), player.getX(), player.getY() + 0.25, player.getZ(), migrateLegacy(stack).copy());
         drop.setDefaultPickUpDelay();
-        event.getDrops().add(drop);
+        drops.add(drop);
         player.setData(WORN, ItemStack.EMPTY);
     }
 }

@@ -4,18 +4,37 @@ plugins {
 }
 
 group = 'dev.arglasses'
-version = '0.20.9-fusion-alpha'
+version = '0.22.1-survey-alpha'
 base.archivesName = 'XGTechnology'
-base.archivesName = 'ARGlasses'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
-repositories { mavenCentral() }
-dependencies { implementation 'net.neoforged:neoforge:21.1.235' }
+repositories {
+    mavenCentral()
+    maven {
+        url = 'https://maven.blamejared.com'
+        content { includeGroup 'mezz.jei' }
+    }
+    maven {
+        url = 'https://repo.sleeping.town'
+        content { includeGroup 'dev.emi' }
+    }
+}
+
+dependencies {
+    implementation 'net.neoforged:neoforge:21.1.235'
+    compileOnly 'mezz.jei:jei-1.21.1-common-api:19.27.0.350'
+    compileOnly 'dev.emi:emi-neoforge:1.1.24+1.21.1:api'
+}
+
 
 runs {
     configureEach { modSource project.sourceSets.main }
     client {}
     server { argument '--nogui' }
+    gameTestServer {
+        systemProperty 'neoforge.enabledGameTestNamespaces',
+                providers.gradleProperty('xgGameTestNamespaces').getOrElse('arglasses,arglasses_incremental')
+    }
 }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
@@ -190,6 +209,14 @@ tasks.register('checkWeaponPanel', JavaExec) {
 }
 tasks.named('check') { dependsOn checkWeaponPanel }
 
+// 阶段 39 纯数据规则：仓储半径、1 级经验、七模块、HUD 风格与重力模式。
+tasks.register('checkPhaseThirtyNine', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.warehouse.PhaseThirtyNineChecks'
+}
+tasks.named('check') { dependsOn checkPhaseThirtyNine }
+
 // 验证载具分类、不可关闭的保护以及各车型独立持久化。
 tasks.register('checkVehicles', JavaExec) {
     dependsOn testClasses
@@ -248,7 +275,7 @@ def regressionLauncher = javaToolchains.launcherFor(java.toolchain)
 def regressionTests = ['FlightRestoreTest', 'FlightStateWireIdTest', 'ShoulderPerchStateTest',
                        'FlightStateMachineTest', 'FlightTransitionMatrixTest', 'StuckRecoveryTest',
                        'OwnerIdentityTest', 'dev.arglasses.reconbird.client.HologramProjectionTest']
-def flightTestSources = fileTree('tests') { include '**/*.java' }
+def flightTestSources = fileTree('tests') { include '**/*.java'; exclude 'table-client/**' }
 tasks.register('compileFlightRegression', JavaCompile) {
     source = files(
         'src/main/java/dev/arglasses/reconbird/module/flight/FlightState.java',
@@ -363,3 +390,66 @@ tasks.register('checkIdentification', JavaExec) {
     mainClass = 'dev.arglasses.client.camera.IdentificationChecks'
 }
 tasks.named('check') { dependsOn checkIdentification }
+
+tasks.register('checkStageThirtySeven', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.Stage37Checks'
+}
+tasks.named('check') { dependsOn checkStageThirtySeven }
+
+tasks.register('checkHoloCraft', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.craft.HoloCraftChecks'
+}
+tasks.named('check') { dependsOn checkHoloCraft }
+
+
+tasks.register('checkWarehouseIntegrity', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.warehouse.WarehouseIntegrityChecks'
+}
+tasks.named('check') { dependsOn checkWarehouseIntegrity }
+
+tasks.register('checkContinuation', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.core.smart.ContinuationChecks'
+}
+tasks.named('check') { dependsOn checkContinuation }
+
+tasks.register('checkTickReadouts', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.client.TickReadoutsChecks'
+}
+tasks.named('check') { dependsOn checkTickReadouts }
+
+tasks.register('checkIngredientGrid', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.ui.IngredientGridChecks'
+}
+tasks.named('check') { dependsOn checkIngredientGrid }
+
+tasks.register('checkWarehouseSegments', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.warehouse.WarehouseSegmentsChecks'
+}
+tasks.named('check') { dependsOn 'checkWarehouseSegments' }
+
+tasks.register('checkWindowInteraction', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.reconbird.client.WindowInteractionChecks'
+}
+tasks.named('check') { dependsOn 'checkWindowInteraction' }
+
+tasks.register('checkDamageCounter', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.arglasses.combat.CounterChecks'
+}
+tasks.named('check') { dependsOn 'checkDamageCounter' }

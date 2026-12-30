@@ -19,14 +19,13 @@ public final class SuperbHudChecks {
             var weapon = new Weapon(Component.literal("Gun"), feed == Feed.INFINITE ? Integer.MAX_VALUE : 45,
                     feed == Feed.MAGAZINE ? 50 : 0, feed == Feed.MAGAZINE ? 60 : null,
                     0,false,null,null,feed,null,1);
-            String expected = switch (feed) {
-                case MAGAZINE -> "45/50 · 60";
-                case DIRECT -> "45";
-                case ENERGY -> "45%";
-                case INFINITE -> "∞";
-                case UNKNOWN -> "—";
+            var expected=switch(feed) {
+                case MAGAZINE -> new dev.arglasses.display.Ammunition("45","60");
+                case DIRECT -> dev.arglasses.display.Ammunition.direct(45);
+                case INFINITE -> dev.arglasses.display.Ammunition.infinite();
+                case ENERGY, UNKNOWN -> dev.arglasses.display.Ammunition.none();
             };
-            require(weapon.readout().equals(expected), "格式跟随供弹类型");
+            require(weapon.ammo().equals(expected),"两层真实弹量");
             require(weapon.complete() == (feed != Feed.UNKNOWN), "缺失资料不能接管");
         }
         var falseCapacity = new Weapon(Component.literal("Invalid"), 45, 0, 60, 0,false,null,null);

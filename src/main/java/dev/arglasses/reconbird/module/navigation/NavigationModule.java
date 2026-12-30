@@ -40,6 +40,15 @@ public final class NavigationModule implements BirdModule {
     public boolean hasTarget() { return target != null; }
     public void clearTarget() { target = null; targetDimension = null; transientTarget = false; waypoint = null; scanCooldown = 0; stalled = false; recoverySide = 0; recovery.reset(); }
 
+    /** 机体被人工移动后重新探测绕行点，保留最终目标。 */
+    public void resetSteering() {
+        waypoint = null;
+        scanCooldown = 0;
+        stalled = false;
+        recoverySide = 0;
+        recovery.reset();
+    }
+
     /** 当前飞行引导点。最终目标始终由 target() 返回，避免绕行时误判已抵达。 */
     public Vec3 steeringTarget() { return waypoint != null ? waypoint : target; }
 
@@ -65,7 +74,8 @@ public final class NavigationModule implements BirdModule {
         Vec3 toward = (waypoint == null ? target : waypoint).subtract(bird.position());
         if (toward.lengthSqr() < 0.001) return;
         Vec3 direction = toward.normalize();
-        Vec3 probe = from.add(direction.scale(Math.min(LOOK_AHEAD, toward.length())));
+        double sensor=LOOK_AHEAD*(1+Math.min(.75,dev.arglasses.core.smart.PlayerTech.bonus(BirdCommandService.loadedOwner(bird),dev.arglasses.core.smart.PlayerTech.Module.NAVIGATION)));
+        Vec3 probe=from.add(direction.scale(Math.min(sensor,toward.length())));
         if (clearPath(bird, from, probe)) {
             Vec3 goal = target.subtract(bird.position());
             if (waypoint != null && goal.lengthSqr() <= 32 * 32 && clearPath(bird, from, from.add(goal))) waypoint = null;
@@ -185,6 +195,7 @@ public final class NavigationModule implements BirdModule {
     }
 
     @Override public void serverTick(ReconBirdEntity bird) {
+        if (bird.waitingForOwner()) return;
         validateTarget(bird);
         if (target != null && reached(bird, target, ARRIVAL_RADIUS * ARRIVAL_RADIUS)) {
             clearTarget();

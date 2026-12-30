@@ -73,6 +73,7 @@ public final class ModuleRegistry {
         manager.register(new PatrolReturnModule());
         manager.register(new OwnerRecallModule());
         manager.register(new dev.arglasses.reconbird.module.navigation.OrbitModule());
+        manager.register(new dev.arglasses.reconbird.module.navigation.AutonomyModule());
         manager.register(new ShoulderPerchModule());
         manager.register(new StorageModule());
         manager.register(new dev.arglasses.reconbird.module.power.EnergyModule());

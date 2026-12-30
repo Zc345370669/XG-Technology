@@ -16,7 +16,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -35,11 +35,11 @@ public final class YsmBridge {
     private static boolean disabled, reported, estimated;
     private static Preview override;
 
-    private record Preview(Player player, ItemStack stack, ProjectionSettings config, Consumer<String> modelFound) {}
+    private record Preview(Player player, ItemStack stack, ProjectionSettings config, BiConsumer<String, YsmFit> modelFound) {}
 
     private YsmBridge() {}
     public static boolean installed() { return ModList.get().isLoaded(MOD); }
-    public static boolean accepts(String version) { return VERIFIED_BUILD.equals(version); }
+    public static boolean isReferenceBuild(String version) { return VERIFIED_BUILD.equals(version); }
 
     public static void preview(GuiGraphics g, int x, int y, int right, int bottom, int scale,
                                float yaw, float pitch, Player player) {
@@ -47,7 +47,7 @@ public final class YsmBridge {
     }
 
     public static void calibrate(GuiGraphics g, int x, int y, int right, int bottom, int scale, float yaw, float pitch,
-                                 Player player, ItemStack stack, ProjectionSettings config, Consumer<String> modelFound) {
+                                 Player player, ItemStack stack, ProjectionSettings config, BiConsumer<String, YsmFit> modelFound) {
         var previous = override;
         override = new Preview(player, stack, config, modelFound);
         try {
@@ -99,7 +99,6 @@ public final class YsmBridge {
             String modelId = YsmProfiles.modelKey((String) bridge.id.invokeExact(animatable));
             var preview = override;
             boolean calibrating = preview != null && preview.player == player;
-            if (calibrating) preview.modelFound.accept(modelId);
             var settings = calibrating ? preview.config : ClientEvents.projection();
             if (joints) {
                 AvatarJoints.sampleYsmBody(pose, player);
@@ -110,7 +109,9 @@ public final class YsmBridge {
             try {
                 var kind = Equipment.kind(stack);
                 var fit = kind == null ? null : settings.ysmFit(modelId, kind);
-                boolean reliable = (fit == null || !fit.bodyFallback()) && apply(bridge, pose, chain);
+                float rootHandedness=pose.last().pose().determinant3x3();
+                boolean reliable = (fit == null || !fit.bodyFallback()) && apply(bridge, pose, chain)
+                        && YsmMount.preservesHandedness(rootHandedness,pose.last().pose().determinant3x3());
                 if (!reliable) {
                     // 丢弃不可用骨链产生的整个姿态。从正绘制的人物空间估算眼高。
                     pose.popPose();
@@ -132,6 +133,9 @@ public final class YsmBridge {
                     AvatarJoints.sampleYsm(pose, player, Joint.GLASSES, .11f, .12f, -.12f);
                 }
                 if (fit == null) return;
+                if (!settings.ysmHasCalibration(modelId,kind))
+                    fit = reliable ? YsmEyeMount.fit(model,chain,fit) : YsmMount.lowerDefault(fit);
+                if (calibrating) preview.modelFound.accept(modelId, fit);
                 pose.translate(fit.x(), fit.y(), fit.z() + fit.lensDistance());
                 rotate(pose, fit);
                 pose.scale(fit.scale(), fit.scale(), fit.scale());
@@ -189,7 +193,7 @@ public final class YsmBridge {
 
     private static class Build {
         static final Access access = ModList.get().getModContainerById(MOD)
-                .filter(mod -> accepts(mod.getModInfo().getVersion().toString())).map(mod -> find()).orElse(null);
+                .map(mod -> find()).orElse(null);
 
         private static Access find() {
             try {

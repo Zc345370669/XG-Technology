@@ -62,8 +62,24 @@ public final class DynamicStructures {
 
     public static boolean blocks(Entity moving,AABB sweep) {
         if (!active()) return false;
-        return !moving.level().getEntities(moving,sweep.inflate(.20),e -> isDynamic(e)
-                && e.getBoundingBox().intersects(sweep) && overlaps(e,sweep)!=Shape.FREE).isEmpty();
+        return !moving.level().getEntities(moving,sweep.inflate(3.02),e -> isDynamic(e)
+                && crosses(e,sweep)).isEmpty();
+    }
+
+    /** 用实体前一刻的真实位移保守检查下一刻。旋转和薄型结构仍由宿主碰撞盒决定。 */
+    private static boolean crosses(Entity entity,AABB sweep) {
+        AABB bounds=entity.getBoundingBox();
+        if(bounds.intersects(sweep) && overlaps(entity,sweep)!=Shape.FREE) return true;
+        var delta=new Vec3(entity.getX()-entity.xo,entity.getY()-entity.yo,entity.getZ()-entity.zo);
+        double speed=delta.lengthSqr();
+        if(!Double.isFinite(speed) || speed<.0025 || entity.tickCount<2) return false;
+        if(speed>9) delta=delta.scale(3/Math.sqrt(speed));
+        if(!bounds.expandTowards(delta).intersects(sweep)) return false;
+        for(int step=1;step<=4;step++) {
+            Vec3 shift=delta.scale(step*.25);
+            if(bounds.move(shift).intersects(sweep) && overlaps(entity,sweep.move(shift.reverse()))!=Shape.FREE) return true;
+        }
+        return false;
     }
 
     public static boolean occludes(Entity observer,Vec3 from,Vec3 to) {

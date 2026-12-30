@@ -6,7 +6,18 @@ import dev.arglasses.display.WeaponPanelPolicy;
 
 /** 真正取消宿主绘制前，验证渲染成功、元素隔离和帧归属。 */
 public final class HudTakeoverChecks {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws java.io.IOException {
+        var path=java.nio.file.Files.createTempFile("legacy-hud",".properties");
+        try {
+            java.nio.file.Files.writeString(path,"ammo.numbers=false\ngear.horizontal=76\n");
+            var settings=dev.arglasses.projection.ProjectionSettings.load(path);
+            require(!settings.ammoNumbers && settings.takeover.enabled(dev.arglasses.vehicle.TakeoverSettings.Toggle.TACZ));
+            settings.restoreBasicHud();
+            settings.save(path);
+            settings=dev.arglasses.projection.ProjectionSettings.load(path);
+            require(settings.ammoNumbers && settings.gearHorizontal==76);
+            System.out.println("PASS legacy opt-out, missing default, restored HUD and preserved position");
+        } finally { java.nio.file.Files.deleteIfExists(path); }
         var ledger = new WeaponVehicleHudTakeoverManager();
         Object frame = new Object(), weapon = new Object(), nextWeapon = new Object();
         require(!ledger.replace(CROSSHAIR, TACZ_HIP_RETICLE, frame, weapon, () -> false));
@@ -43,6 +54,11 @@ public final class HudTakeoverChecks {
                 WeaponVehicleHudTakeoverManager.Status.ACTIVE);
         ledger.beginFrame();
         require(ledger.snapshot().elements().isEmpty());
+        require(!ledger.replaceNow(AMMO_COUNT, TACZ_INFORMATION, frame, weapon, () -> false));
+        require(!ledger.committed(AMMO_COUNT, TACZ_INFORMATION, frame, weapon));
+        require(ledger.replaceNow(AMMO_COUNT, SUPERB_HAND_AMMO, frame, weapon, () -> true));
+        require(!ledger.replaceNow(AMMO_COUNT, TACZ_INFORMATION, frame, weapon,
+                () -> { throw new AssertionError("A second host tried to draw the same element"); }));
         System.out.println("PASS phase23 HUD isolation, payload identity, independent elements and render failure fallback");
     }
 

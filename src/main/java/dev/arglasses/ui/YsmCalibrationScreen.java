@@ -22,6 +22,8 @@ final class YsmCalibrationScreen extends ConsoleScreen {
     private GlassesKind kind = GlassesKind.LEFT;
     private ItemStack optic = ItemStack.EMPTY;
     private String model = YsmProfiles.DEFAULT, detected;
+    private YsmFit displayedFit, observedFit;
+    private GlassesKind observedKind;
     private boolean rotationPage, dragging;
     private float yaw, pitch;
     private int split;
@@ -60,7 +62,9 @@ final class YsmCalibrationScreen extends ConsoleScreen {
             rotationPage = !rotationPage;
             controls();
         });
-        var fit = draft.ysmFit(model, kind);
+        var fit = model.equals(detected) && observedFit != null && observedKind == kind
+                ? observedFit : draft.ysmFit(model, kind);
+        displayedFit = fit;
         for (int i = 0; i < 4; i++) {
             int option = i + (rotationPage ? 4 : 0);
             int parameter = PARAMETER_INDEX[option];
@@ -86,14 +90,20 @@ final class YsmCalibrationScreen extends ConsoleScreen {
 
     private void update(YsmFit fit) {
         draft.ysmProfiles.set(model, kind, fit);
+        observedFit = fit;
         controls();
     }
 
-    private void foundModel(String id) { detected = id; }
+    private void foundModel(String id, YsmFit fit) {
+        detected = id;
+        observedFit = fit;
+        observedKind = kind;
+    }
 
     @Override public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partial) {
         console(g);
         detected = YsmProfiles.DEFAULT;
+        observedFit = null;
         int x = left + 4, width = split - x - 4;
         var player = minecraft.player;
         if (player != null) {
@@ -108,7 +118,7 @@ final class YsmCalibrationScreen extends ConsoleScreen {
 
     @Override public void render(GuiGraphics g, int x, int y, float partial) {
         super.render(g, x, y, partial);
-        if (!model.equals(detected)) {
+        if (!model.equals(detected) || observedFit != null && !observedFit.equals(displayedFit)) {
             model = detected;
             controls();
         }

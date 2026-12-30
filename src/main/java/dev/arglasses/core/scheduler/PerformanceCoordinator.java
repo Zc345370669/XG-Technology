@@ -17,5 +17,15 @@ public final class PerformanceCoordinator {
         return true;
     }
 
+    /**
+     * 地图和实时图传同开时，按实际离屏提交时间分摊 CPU。
+     * 延迟只延后下一帧，避免在主帧之间补绘。始终给图传一个有限的最长等待。
+     */
+    public void account(long start,long end,double share) {
+        if (!(share>0) || end<=start) return;
+        long interval=Math.min(166_000_000L,(long)((end-start)/share));
+        nextFrame=Math.max(nextFrame,start+interval);
+    }
+
     public void reset() { nextFrame = 0; }
 }

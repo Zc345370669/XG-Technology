@@ -1,5 +1,6 @@
 package dev.arglasses.vehicle;
 
+import dev.arglasses.compat.OptionalHosts;
 import com.mojang.logging.LogUtils;
 import dev.arglasses.weapon.WeaponCapabilities.Charge;
 import dev.arglasses.weapon.WeaponCapabilities.ChargePhase;
@@ -12,7 +13,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.fml.ModList;
 
 /** 0.8.9.2 的可选读数。热量、供弹与车辆蓄力从各自宿主字段读取。 */
 public final class SuperbWeaponEffects {
@@ -154,8 +154,7 @@ public final class SuperbWeaponEffects {
         }
 
         static Binding bind() {
-            var mod = ModList.get().getModContainerById("superbwarfare");
-            if (mod.isEmpty() || !mod.get().getModInfo().getVersion().toString().equals("0.8.9.2")) return null;
+            if (!OptionalHosts.superb()) return null;
             try { return new Binding(); }
             catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
                 LogUtils.getLogger().warn("ARGlasses could not bind Superb Warfare weapon effects", error);

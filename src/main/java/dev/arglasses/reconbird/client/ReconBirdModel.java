@@ -75,7 +75,50 @@ public final class ReconBirdModel extends HierarchicalModel<ReconBirdEntity> {
     @Override public void setupAnim(ReconBirdEntity bird, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch) {
         parts.forEach(ModelPart::resetPose);
         animation.apply(bird, ageInTicks, netHeadYaw, headPitch);
+        // 姿态使用实际插值前的位移，不把滚转写回服务器航向。
+        var v=bird.position().subtract(bird.xo,bird.yo,bird.zo);
+        var front=net.minecraft.world.phys.Vec3.directionFromRotation(0,bird.getYRot());
+        float fold=bird.fold(ageInTicks-bird.tickCount);
+        body.zRot+=Math.clamp((float)(v.x*front.z-v.z*front.x)*.58f,-.3f,.3f)*(1-fold);
+        body.xRot+=Math.clamp((float)(v.dot(front)*.28-v.y*.4),-.18f,.18f)*(1-fold);
+        if(fold>0)foldWing(fold);
     }
+    private void foldWing(float fold){
+        // 翼尖先收入，肘部随后，尾翼避开肩关节扫过的空间。
+        float elbow=Math.clamp((fold-.07f)*1.55f,0,1);
+        float tipLock=Math.min(1,fold*2.7f);
+        float tailLock=Math.clamp((fold-.16f)/.84f,0,1);
+        for(int i=-1;i<=1;i+=2){
+            String side=i<0?"left_wing_":"right_wing_";
+            var shoulder=body.getChild(side+"shoulder");
+            shoulder.yRot+=(i*-.98f-shoulder.yRot)*fold;
+            shoulder.zRot*=1-fold;
+            var joint=shoulder.getChild(side+"elbow");
+            joint.yRot+=(i*1.86f-joint.yRot)*elbow;
+            joint.getChild(side+"tip").yRot=-i*1.17f*tipLock;
+        }
+        body.getChild("tail_root").xRot-=.55f*tailLock;
+        neck.xRot+=.28f*fold;
+    }
+    /** 镜头专用骨架回到静止姿势，保留模型原生光轴和镜面净空。 */
+    public void neutralOptics() {
+        root.resetPose();
+        body.resetPose();
+        neck.resetPose();
+        head.resetPose();
+        lens.resetPose();
+    }
+
+    /** 中线成像器与 AvianPlating 共用头部局部坐标。像素转世界格，俯仰绕颈部末端。 */
+    public void pilotAxis(com.mojang.blaze3d.vertex.PoseStack pose,float pitch){
+        root.translateAndRotate(pose);
+        body.translateAndRotate(pose);
+        neck.translateAndRotate(pose);
+        head.translateAndRotate(pose);
+        pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(pitch));
+        pose.translate(0,-2.57/16,-5.65/16);
+    }
+
     /** 主摄像头使用 Blockbench 标记，沿原光轴向前移一个小的镜面净空。 */
     public void opticalAxis(com.mojang.blaze3d.vertex.PoseStack pose) {
         root.translateAndRotate(pose);
@@ -87,9 +130,11 @@ public final class ReconBirdModel extends HierarchicalModel<ReconBirdEntity> {
     }
 
     /** 物品使用独立骨骼缓存，收翼姿态不影响同屏的实体动画。 */
-    public void foldForItem() {
+    public void foldForItem(float folded) {
+        parts.forEach(ModelPart::resetPose);
         BlockbenchClipPlayer.apply("shoulder_perch", root, 0, 1);
         head.yRot = head.xRot = 0;
+        foldWing(folded);
     }
 
     /** 只让几何中原有的蓝色光学组件发光。 */

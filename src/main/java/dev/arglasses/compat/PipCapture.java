@@ -1,7 +1,6 @@
 package dev.arglasses.compat;
 
 import java.lang.reflect.Field;
-import net.neoforged.fml.ModList;
 
 /** 读取已核对的独立瞄具宿主通道。只观察状态，由宿主管理镜片遮罩和最终合成。 */
 public final class PipCapture {
@@ -12,8 +11,7 @@ public final class PipCapture {
     private PipCapture() {}
 
     private static Access find() {
-        var host = ModList.get().getModContainerById("scope_lens_zoom");
-        if (host.isEmpty() || !host.get().getModInfo().getVersion().toString().equals("1.0.0")) return null;
+        if (!OptionalHosts.lensZoom()) return null;
         try {
             var state = Class.forName("com.i50208.taczpip.client.LensZoomState", false, PipCapture.class.getClassLoader());
             return new Access(state.getField("capturingWorld"),state.getField("shaderOnThisFrame"),

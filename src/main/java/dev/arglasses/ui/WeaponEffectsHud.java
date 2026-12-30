@@ -88,7 +88,7 @@ final class WeaponEffectsHud {
         var options = ClientEvents.projection().takeover;
         var superb = options.enabled(Toggle.SBW) ? SuperbWeaponEffects.read(p, current, vehicle, selection) : Sample.EMPTY;
         var tacz = vehicle == null && options.enabled(Toggle.TACZ) && superb.heat() == null
-                ? TaczPanelSource.heat(current) : null;
+                ? TaczPanelSource.heat(p, current) : null;
         var builtIn = new Resolved(new Sample(tacz != null ? tacz : superb.heat(), superb.charge()),
                 tacz != null ? TACZ : superb.heat() != null ? SUPERB : null, superb.charge() != null ? SUPERB : null);
         reading = WeaponEffectSources.resolve(new Context(mc, current, vehicle), builtIn);

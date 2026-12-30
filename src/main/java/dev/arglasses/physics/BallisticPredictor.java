@@ -26,11 +26,16 @@ public final class BallisticPredictor {
     public static Optional<RealtimeIntercept.Launch> resolve(PhysicsEnvironmentAdapter.Context context,
                                                                RealtimeIntercept.Launch launch) {
         if (!launch.valid()) return Optional.empty();
+        var mode = GravityMode.active();
+        // 原版模式只采用宿主武器参数，不把动态结构重力套到普通抛射物上。
+        if (mode == GravityMode.VANILLA) return Optional.of(launch);
+        boolean changed = false;
         for (var adapter : ENVIRONMENTS) {
             try {
-                var changed = adapter.projectileForces(context);
-                if (changed.isEmpty()) continue;
-                var force = changed.get();
+                var forces = adapter.projectileForces(context);
+                if (forces.isEmpty()) continue;
+                changed = true;
+                var force = forces.get();
                 var nativeFlight = launch.flight();
                 var flight = new RealtimeIntercept.Flight(nativeFlight.speed(), force.gravity(), force.retention(),
                         nativeFlight.forwardAcceleration(), nativeFlight.lifetime(), nativeFlight.range());
@@ -40,6 +45,8 @@ public final class BallisticPredictor {
                 return Optional.empty();
             }
         }
+        // 动态模式没有可靠结构数据时隐藏预测，而不是假装已完成适配。
+        if (mode == GravityMode.DYNAMIC && !changed) return Optional.empty();
         return Optional.of(launch);
     }
 

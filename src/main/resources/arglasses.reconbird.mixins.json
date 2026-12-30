@@ -3,6 +3,7 @@
   "minVersion": "0.8",
   "package": "dev.arglasses.reconbird.client.compat",
   "compatibilityLevel": "JAVA_21",
+  "plugin": "dev.arglasses.compat.mixin.OptionalHudMixins",
   "client": ["TaczCrosshairMixin", "CustomHudReticleMixin"],
   "injectors": {"defaultRequire": 0}
 }

@@ -118,21 +118,22 @@ public final class PhaseSevenChecks {
             require(element.getAsJsonArray("to").get(0).getAsFloat() <= 8);
         }
         require(pieces.containsAll(List.of("Graphite temple", "AR enamel faceplate", "Lens bevel 4")));
+        // CP5 将光学图集放大八倍，在原 UV 对应的纹素中心检查镜框与镜片透明度。
         for (String texture : List.of("monocle_alloy", "monocle_optic")) {
             try (var input = resource("textures/item/" + texture + ".png")) {
                 var image = ImageIO.read(input);
-                require(image.getWidth() == 64 && image.getHeight() == 64 && image.getColorModel().hasAlpha());
-                int alpha = image.getRGB(10, 9) >>> 24;
+                require(image.getWidth() == 512 && image.getHeight() == 512 && image.getColorModel().hasAlpha());
+                int alpha = image.getRGB(10 * 8 + 4, 9 * 8 + 4) >>> 24;
                 require(texture.equals("monocle_alloy") ? alpha == 255 : alpha > 0 && alpha < 255);
             }
         }
         try (var input = resource("textures/item/optics/atlas.png")) {
             var image = ImageIO.read(input);
-            require(image.getWidth() == 64 && image.getHeight() == 64 && image.getColorModel().hasAlpha());
-            int lensAlpha = image.getRGB(8, 23) >>> 24;
-            require(lensAlpha > 0 && lensAlpha < 255 && image.getRGB(8, 4) >>> 24 == 255);
+            require(image.getWidth() == 512 && image.getHeight() == 512 && image.getColorModel().hasAlpha());
+            int lensAlpha = image.getRGB(8 * 8 + 4, 23 * 8 + 4) >>> 24;
+            require(lensAlpha > 0 && lensAlpha < 255 && image.getRGB(8 * 8 + 4, 4 * 8 + 4) >>> 24 == 255);
         }
-        System.out.println("PASS dual composite assets and single-sided left geometry with independent 64×64 textures");
+        System.out.println("PASS dual composite assets and single-sided left geometry with independent 512×512 textures");
     }
 
     private static JsonObject model(String path) throws Exception {

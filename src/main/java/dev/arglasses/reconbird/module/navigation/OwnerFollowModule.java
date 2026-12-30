@@ -19,10 +19,13 @@ public final class OwnerFollowModule implements BirdModule {
     private static final double FOLLOW_STOP = 4.0;
     private static final double HEIGHT_OFFSET = 8.0; // 主人上方的常规巡航高度
     private static final double MAX_FOLLOW_DISTANCE = 192.0;
-    private static final int UPDATE_INTERVAL = 10;
+    private static final int UPDATE_INTERVAL = 5;
+    // 停止半径针对巡航目标，而主人安全距离与维度验证仍使用实际实体。
+    private static final double GOAL_UPDATE_DISTANCE_SQ = 1.0;
     private boolean enabled;
     private int updateCooldown;
     private boolean ownsNavigationTarget;
+    private Vec3 smoothedTarget;
 
     @Override public String id() { return "owner_follow"; }
     public boolean enabled() { return enabled; }
@@ -38,6 +41,7 @@ public final class OwnerFollowModule implements BirdModule {
             else bird.getBirdModules().require("navigation", NavigationModule.class).clearTarget();
         }
         enabled = value;
+        smoothedTarget = null;
         updateCooldown = 0;
         if (!value) clearOwnedTarget(bird);
         return true;
@@ -57,37 +61,47 @@ public final class OwnerFollowModule implements BirdModule {
         if (task == PatrolReturnModule.Mode.PATROL || task == PatrolReturnModule.Mode.RETURNING) {
             enabled = false;
             ownsNavigationTarget = false;
+            smoothedTarget = null;
             return;
         }
         ServerPlayer owner = BirdCommandService.loadedOwner(bird);
         // 离线、跨维度或距离过远时停止更新，不传送、不跨维度追踪。
         if (!BirdCommandService.availableOwner(owner, bird)) {
             clearOwnedTarget(bird);
+            smoothedTarget = null;
             updateCooldown = 0;
             return;
         }
-        if (updateCooldown-- > 0) return;
+        if (--updateCooldown > 0) return;
         updateCooldown = UPDATE_INTERVAL;
-        double distanceSq = bird.distanceToSqr(owner);
-        if (distanceSq > MAX_FOLLOW_DISTANCE * MAX_FOLLOW_DISTANCE) {
-            clearOwnedTarget(bird); return;
+        Vec3 desired = owner.position().add(0, HEIGHT_OFFSET, 0);
+        if (bird.distanceToSqr(owner) > MAX_FOLLOW_DISTANCE * MAX_FOLLOW_DISTANCE) {
+            clearOwnedTarget(bird);
+            smoothedTarget = null;
+            return;
         }
-        if (distanceSq <= FOLLOW_STOP * FOLLOW_STOP) {
+        smoothedTarget = smoothedTarget == null || smoothedTarget.distanceToSqr(desired) > 32 * 32
+                ? desired : smoothedTarget.lerp(desired, .53);
+        var nav = bird.getBirdModules().require("navigation", NavigationModule.class);
+        double goalDistanceSq = bird.position().distanceToSqr(desired);
+        if (goalDistanceSq <= FOLLOW_STOP * FOLLOW_STOP) {
             clearOwnedTarget(bird);
             return;
         }
-        if (distanceSq < FOLLOW_START * FOLLOW_START && !ownsNavigationTarget) return;
-        Vec3 destination = owner.position().add(0, HEIGHT_OFFSET, 0);
+        if (!ownsNavigationTarget && goalDistanceSq < FOLLOW_START * FOLLOW_START) return;
+        if (ownsNavigationTarget && nav.target() != null
+                && nav.target().distanceToSqr(smoothedTarget) < GOAL_UPDATE_DISTANCE_SQ) return;
         FlightModule flight = bird.getBirdModules().require("flight", FlightModule.class);
-        if (flight.flyTo(bird, destination)) {
+        if (flight.flyTo(bird, smoothedTarget)) {
             ownsNavigationTarget = true;
-            bird.getBirdModules().require("navigation", NavigationModule.class).markTransientTarget();
+            nav.markTransientTarget();
         }
     }
 
     @Override public void save(CompoundTag tag) { tag.putBoolean("Enabled", enabled); }
     @Override public void load(CompoundTag tag) {
         enabled = tag.getBoolean("Enabled");
+        smoothedTarget = null;
         updateCooldown = 0;
         ownsNavigationTarget = false; // 加载后必须重新计算目标，不接管其他模块的目标。
     }

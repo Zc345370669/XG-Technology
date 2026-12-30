@@ -293,8 +293,26 @@ public final class HologramRenderer {
         vertices.addVertex(matrix, endX - nx, endY - ny, 0).setColor(tint);
     }
 
+    /** 只有装甲皮肤添加实体切角与内线，已有交互边界使用同一矩形。 */
+    public static void armorCorners(GuiGraphics g,HudStyle.Part part,int x,int y,int w,int h) {
+        if (settings().skin(part)!=HudStyle.ARMOR || w<16 || h<12) return;
+        int ink=0xc381e3f1, dim=0x7151aabf;
+        for (int i=0;i<4;++i) {
+            int left=(i&1)==0?x:x+w, top=i<2?y:y+h;
+            int dx=(i&1)==0?1:-1,dy=i<2?1:-1;
+            stroke(g,left,top,left+15*dx,top,1.45f,ink,.22f);
+            stroke(g,left,top,left,top+10*dy,1.35f,ink,.18f);
+            stroke(g,left+2*dx,top+2*dy,left+8*dx,top+2*dy,.7f,dim,0);
+        }
+    }
+
     public static void surface(GuiGraphics g, int x, int y, int width, int height, int tint, float opacity,
                                float glass, float glow, float scan, int seed) {
+        surface(g,x,y,width,height,tint,opacity,glass,glow,scan,seed,HudStyle.Part.HUD);
+    }
+
+    public static void surface(GuiGraphics g, int x, int y, int width, int height, int tint, float opacity,
+                               float glass, float glow, float scan, int seed, HudStyle.Part part) {
         if (width < 2 || height < 2 || opacity <= 0) return;
         var settings = settings();
         opacity *= HologramPalette.opacity();
@@ -302,12 +320,13 @@ public final class HologramRenderer {
         int decoration = slotBudget(settings.slotBudget());
         float power = settings.intensity * ClientEvents.projectionGain();
         float strength = power * opacity * settings.lightLines * ambient;
+        boolean pure = settings.skin(part) == HudStyle.PURE;
         int right = x + width, bottom = y + height;
-        int rear = color(0x061525, 255 * settings.panelBackground *
+        int rear = color(0x061525, 255 * settings.panelBackground * (pure ? .34f : 1f) *
                 (settings.effect(Effect.GLASS) ? .72f + .28f * glass : 1) * opacity * backgroundLight);
-        int side = color(tint, 126 * opacity * (.55f + .45f * settings.lightLines));
+        int side = color(tint, 126 * opacity * (pure ? .16f : .55f + .45f * settings.lightLines));
         cavity(g,x,y,width,height,1,Math.min(10,5+height*.12f),Math.min(2.1f,height*.13f),
-                rear,color(side,(side>>>24)*.54f),0,0,0);
+                rear,color(side,(side>>>24)*(pure ? .18f : .54f)),0,0,0);
         VertexConsumer vertices = g.bufferSource().getBuffer(RenderType.gui());
         var content=g.pose().last().pose();
         // 材质、发光和原版字体采用不同深度。斜视时玻璃面不会和同高文字争夺深度。
@@ -316,15 +335,17 @@ public final class HologramRenderer {
         if (settings.effect(Effect.GLASS) && glass > 0) {
             gradient(vertices, matrix, x + 1, y + 1, right - 1, bottom - 1, color(tint, 25 * glass * strength), 0x00000000);
         }
-        int frame = color(tint, 255 * settings.panelBorder * opacity * ambient);
+        int frame = color(tint, 255 * settings.panelBorder * opacity * ambient * (pure ? 0f : 1f));
         rect(vertices, matrix, x, y, right, y + 1, frame);
         rect(vertices, matrix, x, bottom - 1, right, bottom, frame);
         int edge = Math.min(8, height / 2);
-        rect(vertices, matrix, x, y + 1, x + 1, y + edge, frame);
-        rect(vertices, matrix, x, bottom - edge, x + 1, bottom - 1, frame);
-        rect(vertices, matrix, right - 1, y + 1, right, y + edge, frame);
-        rect(vertices, matrix, right - 1, bottom - edge, right, bottom - 1, frame);
-        if (settings.effect(Effect.GLOW) && glow > 0) {
+        if (!pure) {
+            rect(vertices, matrix, x, y + 1, x + 1, y + edge, frame);
+            rect(vertices, matrix, x, bottom - edge, x + 1, bottom - 1, frame);
+            rect(vertices, matrix, right - 1, y + 1, right, y + edge, frame);
+            rect(vertices, matrix, right - 1, bottom - edge, right, bottom - 1, frame);
+        }
+        if (!pure && settings.effect(Effect.GLOW) && glow > 0) {
             if (decoration >= 6 && !lightGeometry() && width > 5 && height > 4) {
                 // 两条低强度过渡带提供柔光，主体边框继续独立控制。
                 rect(vertices, glowLayer, x + 2, y + 1, right - 2, y + 2, color(tint, 37 * glow * strength));

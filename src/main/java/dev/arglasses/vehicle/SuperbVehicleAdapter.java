@@ -1,5 +1,7 @@
 package dev.arglasses.vehicle;
 
+import dev.arglasses.compat.OptionalHosts;
+import dev.arglasses.client.TickReadouts;
 import static dev.arglasses.vehicle.VehicleReading.Kind;
 import static dev.arglasses.vehicle.VehicleReading.Feed;
 import static dev.arglasses.vehicle.VehicleReading.Role;
@@ -15,13 +17,73 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.fml.ModList;
 
 /** 仅绑定发行 JAR 0.8.9.2 的可核对符号。采样只在客户端 tick 读取，渲染期间不做反射。 */
 public final class SuperbVehicleAdapter implements VehicleAdapters.Adapter {
     @Override public boolean matches(ResourceLocation id,Entity entity) { return id.getNamespace().equals("superbwarfare"); }
     @Override public VehicleReading read(LocalPlayer player,Entity entity) { return readVehicle(player,entity,true); }
     public static boolean available() { return Hooks.INSTANCE!=null; }
+
+    private record Seat(String type, int index) {}
+    private static final TickReadouts<Seat> SEATS = new TickReadouts<>();
+    private static final TickReadouts<Aircraft> AIRCRAFT = new TickReadouts<>();
+
+    public record Aircraft(String weapon, Float roll) {}
+
+    static void clearClient() {
+        SEATS.clear();
+        AIRCRAFT.clear();
+    }
+
+    private static Seat seat(LocalPlayer player, Entity mount) {
+        return SEATS.read(player.level(), player, player.tickCount, mount, () -> {
+            var a = Hooks.INSTANCE;
+            if (a == null || !a.vehicle.isInstance(mount) || player.getVehicle() != mount) return null;
+            try {
+                int index = (int) a.seat.invoke(mount, player);
+                return index < 0 ? null : new Seat(((Enum<?>) a.type.invoke(mount)).name(), index);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return null;
+            }
+        });
+    }
+
+    /** 当完整接管仪表不可用时保留已有飞行备用读数，包含原生飞艇和无人机。 */
+    public static Aircraft aircraft(LocalPlayer player, Entity mount) {
+        if (player == null || mount == null || player.getVehicle() != mount
+                || mount.isRemoved() || !mount.isAlive()) return null;
+        return AIRCRAFT.read(player.level(), player, player.tickCount, mount, () -> {
+            var position = seat(player, mount);
+            if (position == null || !isAircraft(position.type())) return null;
+            var a = Hooks.INSTANCE;
+            try {
+                if ((boolean) a.wreck.invoke(mount)) return null;
+                var reading = VehicleAdapters.read(player, mount);
+                Float roll = reading == null ? finite((float) a.roll.invoke(mount)) : reading.roll();
+                var name = LegacyAircraft.NAME;
+                String weapon = name == null ? null : (String) name.invoke(mount, position.index());
+                return new Aircraft(weapon, roll);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return null;
+            }
+        });
+    }
+
+    static boolean isAircraft(String type) {
+        return switch (type) {
+            case "AIRPLANE", "HELICOPTER", "AIRSHIP", "DRONE" -> true;
+            default -> false;
+        };
+    }
+
+    private static final class LegacyAircraft {
+        static final Method NAME = name();
+        private static Method name() {
+            if (!available()) return null;
+            try { return Hooks.INSTANCE.vehicle.getMethod("getGunName", int.class); }
+            catch (ReflectiveOperationException | LinkageError unavailable) { return null; }
+        }
+    }
 
     public static Component modeKey() {
         var key = Keys.FIRE_MODE;
@@ -48,8 +110,9 @@ public final class SuperbVehicleAdapter implements VehicleAdapters.Adapter {
         try {
             var mount = player.getVehicle();
             if (a.vehicle.isInstance(mount)) {
-                int seat = (int)a.seat.invoke(mount, player);
-                if (seat < 0) return null;
+                var position = seat(player, mount);
+                if (position == null) return null;
+                int seat = position.index();
                 int selected = (int)a.selected.invoke(mount, seat);
                 boolean zoomed = optic.vehicleZoom.getBoolean(null);
                 Object gun = selected < 0 ? null : a.byIndex.invoke(mount, seat, selected);
@@ -118,11 +181,12 @@ public final class SuperbVehicleAdapter implements VehicleAdapters.Adapter {
         if(a==null || !a.vehicle.isInstance(mount) || !mount.isAlive() || mount.isRemoved()) return null;
         try {
             if((boolean)a.wreck.invoke(mount)) return null;
-            String type=((Enum<?>)a.type.invoke(mount)).name();
-            Kind kind=VehicleReading.classify(type);
-            if(kind==Kind.UNKNOWN) return null;
-            int seat=(int)a.seat.invoke(mount,player);
-            if(seat<0) return null;
+            var position = seat(player, mount);
+            if (position == null) return null;
+            String type = position.type();
+            Kind kind = VehicleReading.classify(type);
+            if (kind == Kind.UNKNOWN) return null;
+            int seat = position.index();
             Object info=a.seatData.invoke(mount,seat);
             if(info==null) return null;
             List<?> keys=(List<?>)a.weaponKeys.invoke(info);
@@ -159,7 +223,7 @@ public final class SuperbVehicleAdapter implements VehicleAdapters.Adapter {
             if (Boolean.getBoolean("arglasses.vehicleProfile") && mount.tickCount % 80 == 0 && !weapons.isEmpty()) {
                 com.mojang.logging.LogUtils.getLogger().info("SBW HUD {} seat={} strip={} feeds={}",
                         mount.getType().getDescriptionId(), seat, complete,
-                        weapons.stream().map(w -> w.feed() + ":" + w.readout()).toList());
+                        weapons.stream().map(w -> w.feed() + ":" + w.ammo()).toList());
             }
             Float roll=kind==Kind.PLANE||kind==Kind.HELICOPTER ? finite((float)a.roll.invoke(mount)):null;
             // 只在存在本座武器时显示炮塔读数。舰船多炮塔保持各自宿主表示。
@@ -183,8 +247,7 @@ public final class SuperbVehicleAdapter implements VehicleAdapters.Adapter {
                 || reading.selected()<0 || mount.isInWater()) return null;
         boolean apocalypse=mount.getClass().getName().equals("com.liucodex.doggiesnewvehicle.armored.DnvApocalypseEntity")
                 && reading.role()==Role.DRIVER && reading.seat()==0 && reading.selected()==0;
-        if (apocalypse && ModList.get().getModContainerById("doggiesnewvehicle")
-                .map(host -> !host.getModInfo().getVersion().toString().equals("1.20")).orElse(true)) return null;
+        if (apocalypse && !OptionalHosts.installed("doggiesnewvehicle")) return null;
         if(!apocalypse && !a.knownLaunch.get(mount.getClass())) return null;
         try {
             String key=(String)a.name.invoke(mount,reading.seat());
@@ -247,7 +310,8 @@ public final class SuperbVehicleAdapter implements VehicleAdapters.Adapter {
         AimAccess(Hooks base)throws ReflectiveOperationException {
             Class<?> prop=base.get.getParameterTypes()[0];
             Class<?> info=Hooks.find("data.gun.ProjectileInfo");
-            name=base.vehicle.getMethod("getGunName",int.class);
+            name=LegacyAircraft.NAME;
+            if (name == null) throw new NoSuchMethodException("getGunName");
             origin=base.vehicle.getMethod("getShootPos",String.class,float.class);
             bore=base.vehicle.getMethod("getShootVec",String.class,float.class);
             projectileId=info.getMethod("getItemId");
@@ -369,8 +433,7 @@ public final class SuperbVehicleAdapter implements VehicleAdapters.Adapter {
             return Class.forName("com.atsuishio.superbwarfare."+suffix,false,SuperbVehicleAdapter.class.getClassLoader());
         }
         private static Hooks bind(){
-            var m=ModList.get().getModContainerById("superbwarfare");
-            if(m.isEmpty() || !m.get().getModInfo().getVersion().toString().equals("0.8.9.2")) return null;
+            if (!OptionalHosts.superb()) return null;
             try{return new Hooks();}
             catch(ReflectiveOperationException|RuntimeException|LinkageError failure){
                 com.mojang.logging.LogUtils.getLogger().warn("ARGlasses 无法绑定卓越前线 0.8.9.2 的只读载具数据",failure);

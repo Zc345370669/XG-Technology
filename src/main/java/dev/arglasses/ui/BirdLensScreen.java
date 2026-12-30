@@ -23,7 +23,9 @@ final class BirdLensScreen extends ConsoleScreen {
             gain("bob", LENS_BOB), gain("flap", LENS_FLAP), gain("bank", LENS_BANK),
             gain("acceleration", LENS_ACCEL), gain("pitch", LENS_TILT), gain("hover", LENS_HOVER),
             gain("airflow", LENS_AIRFLOW), gain("impact", LENS_IMPACT),
-            new Option("damping", LENS_DAMPING, 4, 26), new Option("return_speed", LENS_RETURN, 4, 35));
+            new Option("damping", LENS_DAMPING, 4, 26), new Option("return_speed", LENS_RETURN, 4, 35),
+            new Option("mount_animation", LENS_BODY_COUPLING, 0, 1),
+            new Option("gimbal_response", LENS_GIMBAL_RESPONSE, 3, 24));
     private final Screen parent;
     private boolean motion;
 
@@ -42,7 +44,7 @@ final class BirdLensScreen extends ConsoleScreen {
             motion = !motion;
             rebuildWidgets();
         }).bounds(left + 6, top + 23, column, 18).build());
-        addRenderableWidget(Button.builder(motion ? preset() : toggle("free_look", LENS_FREE_LOOK.get()), b -> {
+        var mode = Button.builder(motion ? preset() : toggle("free_look", LENS_FREE_LOOK.get()), b -> {
             if (motion) {
                 var modes = LensMotion.values();
                 LENS_MOTION.set(modes[(LENS_MOTION.get().ordinal() + 1) % modes.length]);
@@ -51,7 +53,8 @@ final class BirdLensScreen extends ConsoleScreen {
                 LENS_FREE_LOOK.set(!LENS_FREE_LOOK.get());
                 b.setMessage(toggle("free_look", LENS_FREE_LOOK.get()));
             }
-        }).bounds(left + 12 + column, top + 23, column, 18).build());
+        }).bounds(left + 12 + column, top + 23, column, 18).build();
+        addRenderableWidget(mode);
 
         List<Option> options = motion ? MOTION : VIEW;
         for (int i = 0; i < options.size(); i++) {
@@ -68,6 +71,7 @@ final class BirdLensScreen extends ConsoleScreen {
                             option.min, option.max));
                     if (motion && option.config != LENS_DAMPING && option.config != LENS_RETURN) {
                         LENS_MOTION.set(LensMotion.CUSTOM);
+                        mode.setMessage(preset());
                     }
                 }
             });
@@ -75,7 +79,7 @@ final class BirdLensScreen extends ConsoleScreen {
         if (motion) addRenderableWidget(Button.builder(toggle("enabled", LENS_FEEDBACK.get()), b -> {
             LENS_FEEDBACK.set(!LENS_FEEDBACK.get());
             b.setMessage(toggle("enabled", LENS_FEEDBACK.get()));
-        }).bounds(left + 6, top + 138, column, 17).build());
+        }).bounds(left + 6, top + 47 + (MOTION.size() + 1) / 2 * 18, column, 17).build());
         int y = top + panelHeight - 22;
         addRenderableWidget(Button.builder(Component.translatable("layout.arglasses.reset"), b -> {
             for (var option : VIEW) option.config.set(option.config.getDefault());

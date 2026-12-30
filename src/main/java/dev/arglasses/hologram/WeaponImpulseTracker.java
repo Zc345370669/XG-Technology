@@ -1,12 +1,12 @@
 package dev.arglasses.hologram;
 
+import dev.arglasses.compat.OptionalHosts;
 import dev.arglasses.display.TaczPanelSource;
 import dev.arglasses.display.WeaponReadout;
 import dev.arglasses.ui.ClientEvents;
 import java.lang.reflect.Method;
 import net.neoforged.bus.api.Event;
 import net.neoforged.fml.LogicalSide;
-import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
@@ -29,8 +29,7 @@ public final class WeaponImpulseTracker {
         static final FireEvent EVENT = bind();
 
         private static FireEvent bind() {
-            var host = ModList.get().getModContainerById("tacz");
-            if (host.isEmpty() || !"1.2.0".equals(host.get().getModInfo().getVersion().toString())) return null;
+            if (!OptionalHosts.tacz()) return null;
             try {
                 var type = Class.forName("com.tacz.guns.api.event.common.GunFirePostEvent", false,
                         WeaponImpulseTracker.class.getClassLoader()).asSubclass(Event.class);

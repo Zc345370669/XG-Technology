@@ -1,5 +1,6 @@
 package dev.arglasses.ui;
 
+import dev.arglasses.compat.OptionalHosts;
 import dev.arglasses.compat.Compatibility;
 import dev.arglasses.display.WeaponPanelPolicy;
 import dev.arglasses.projection.ProjectionSettings;
@@ -9,7 +10,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.fml.ModList;
 
 import static dev.arglasses.ui.WeaponVehicleHudTakeoverManager.Element.*;
 import static dev.arglasses.ui.WeaponVehicleHudTakeoverManager.Reason.*;
@@ -91,15 +91,14 @@ public final class HostReticles {
             ledger.report(CROSSHAIR, source, FAILED, READINGS_OR_VISIBILITY);
             return false;
         }
-        return ledger.replace(CROSSHAIR, source, g, owner, () -> WeaponPanelPolicy.commit(() -> {
+        return ledger.replaceNow(CROSSHAIR, source, g, owner, () -> WeaponPanelPolicy.commit(() -> {
             HudReadouts.reticle(g, style, Math.round(x), Math.round(y));
             return true;
-        })) && ledger.consume(CROSSHAIR, source, g, owner);
+        }));
     }
 
     private static final class View {
-        private static final boolean dnvVersion = ModList.get().getModContainerById("doggiesnewvehicle")
-                .map(host -> host.getModInfo().getVersion().toString().equals("1.1.64-sbw0.8.9.1")).orElse(false);
+        private static final boolean dnvVersion = OptionalHosts.installed("doggiesnewvehicle");
         private static final java.lang.reflect.Field mounted = field("zoomVehicle");
         private static final java.lang.reflect.Field hand = field("zoomTime");
         private static java.lang.reflect.Field field(String name) {

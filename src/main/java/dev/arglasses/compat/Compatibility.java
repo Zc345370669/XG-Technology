@@ -7,7 +7,6 @@ import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.neoforged.fml.ModList;
 
 /** 可选兼容归属。临时挂起优先于用户归属，避免抢占 PhoneCore 的镜头和输入。 */
 public final class Compatibility {
@@ -31,7 +30,6 @@ public final class Compatibility {
             if ((feature == Feature.INVENTORY || feature == Feature.HOTBAR || feature == Feature.SCANNER
                     || feature == Feature.PULSE || feature == Feature.LOCK || feature == Feature.OUTLINE)
                     && PhoneCore.active(client)) return Decision.SUSPEND;
-            if (feature == Feature.INVENTORY && Hosts.INVENTORY_OVERLAY) return Decision.HOST;
             return Decision.PASS;
         });
     }
@@ -128,9 +126,7 @@ public final class Compatibility {
     }
 
     private static final class Hosts {
-        static final boolean PHONE_CORE = ModList.get().isLoaded("phonecore");
-        static final boolean CUSTOM_HUD = ModList.get().isLoaded("customhud");
-        static final boolean INVENTORY_OVERLAY = java.util.stream.Stream.of("inventorytabs", "inventoryprofilesnext",
-                "curios", "jei", "emi", "roughlyenoughitems", "rei").anyMatch(ModList.get()::isLoaded);
+        static final boolean PHONE_CORE = OptionalHosts.installed("phonecore");
+        static final boolean CUSTOM_HUD = OptionalHosts.installed("customhud");
     }
 }

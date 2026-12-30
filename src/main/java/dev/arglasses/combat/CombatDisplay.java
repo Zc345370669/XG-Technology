@@ -47,7 +47,20 @@ public final class CombatDisplay {
     private record Marker(int entity, UUID uuid, int kind, float amount, Vec3 position, long first, long last, String label) {}
 
     public static void receive(CombatSignal signal) {
-        if (!ClientEvents.visible() || !Float.isFinite(signal.amount()) || signal.kind() > CombatSignal.INCOMING) return;
+        if (!ClientEvents.visible() || !Float.isFinite(signal.amount())) return;
+        int flags=signal.kind();
+        if(signal.target()!=null){
+            var world=Minecraft.getInstance().level;
+            if(world==null||!world.dimension().location().equals(signal.world())
+                    ||!(world.getEntity(signal.entityId()) instanceof LivingEntity target)
+                    ||!target.getUUID().equals(signal.target())||!ImpactLedger.accept(signal))return;
+            if(flags==CombatSignal.TOTAL){
+                if(ClientEvents.owns(Feature.DAMAGE))ImpactLedger.snapshot(signal,Util.getMillis());
+                return;
+            }
+        }
+        if((flags&CombatSignal.OTHER)!=0&&dev.arglasses.arsenal.ArsenalConfig.HIT_MINE.get())return;
+        signal=new CombatSignal(signal.entityId(),flags&7,signal.amount(),signal.anchor());
         long now = Util.getMillis();
         if (signal.kind() == CombatSignal.INCOMING || signal.kind() == CombatSignal.DAMAGE
                 || signal.kind() == CombatSignal.KILL || signal.kind() == CombatSignal.CRITICAL) ClientEvents.combatMoment(now);
@@ -64,6 +77,10 @@ public final class CombatDisplay {
         }
         var observation = Targets.damage(Minecraft.getInstance(), signal.entityId());
         UUID observed = observation == null ? null : observation.id;
+        if(signal.kind()==CombatSignal.DAMAGE||signal.kind()==CombatSignal.CRITICAL){
+            ImpactLedger.hit(signal,flags,now);
+            return;
+        }
         for (int i = markers.size() - 1; i >= 0; i--) {
             Marker previous = markers.get(i);
             if (previous.entity == signal.entityId() && java.util.Objects.equals(previous.uuid, observed) && previous.kind == signal.kind() && signal.kind() != CombatSignal.KILL
@@ -81,13 +98,13 @@ public final class CombatDisplay {
     }
 
     public static void clear() {
-        markers.clear();
+        markers.clear();ImpactLedger.clear();
         sourceTime = 0;
         killTime = 0;
     }
 
     public static void tick(Minecraft mc) {
-        frameTime = Util.getMillis();
+        frameTime = Util.getMillis();ImpactLedger.tick(frameTime);
         markers.removeIf(EXPIRED);
     }
 
@@ -102,6 +119,7 @@ public final class CombatDisplay {
             }
             barBuffer.endBatch();
         }
+        if(style.visible())ImpactLedger.render(event,style,now);
         if (style.visible()) for (Marker marker : markers) {
             if (!ClientEvents.owns(feature(marker.kind))) continue;
             Vec3 base = marker.position;
@@ -190,7 +208,7 @@ public final class CombatDisplay {
         return switch (element) {
             case TACTICAL -> sourceTime > 0 && now - sourceTime < 1850;
             case KILL -> killTime > 0 && now - killTime < 1300;
-            case DAMAGE -> !markers.isEmpty();
+            case DAMAGE -> !markers.isEmpty()||!ImpactLedger.entries.isEmpty();
             default -> false;
         };
     }

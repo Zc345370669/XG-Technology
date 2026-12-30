@@ -32,6 +32,7 @@ public final class VehicleHud {
     private static VehicleReading.Kind retracted;
     private static SuperbVehicleAdapter.Hand handheld;
     private static final dev.arglasses.display.AmmoMotion HAND_ROUNDS = new dev.arglasses.display.AmmoMotion();
+    private static final dev.arglasses.display.ReloadReveal HAND_RESERVE = new dev.arglasses.display.ReloadReveal();
     private static final dev.arglasses.display.WeaponHudMotion HAND_PANEL = new dev.arglasses.display.WeaponHudMotion();
     private static ItemStack held=ItemStack.EMPTY;
     private static int slot;
@@ -78,7 +79,7 @@ public final class VehicleHud {
         if(!active)retracted=null;
         if(active && config.enabled(Toggle.SBW) && config.enabled(Toggle.NUMBERS)){
             sampleHand(mc, now);
-        } else { handheld=null;held=ItemStack.EMPTY; HAND_ROUNDS.reset(); }
+        } else { handheld=null;held=ItemStack.EMPTY; HAND_ROUNDS.reset(); HAND_RESERVE.reset(); }
     }
 
     /** 手持弹量独立采样。发射间隔和真实弹量同时变化才提交短时反馈。 */
@@ -91,13 +92,14 @@ public final class VehicleHud {
         slot = selected;
         handheld = SuperbVehicleAdapter.handheld(mc.player, held);
         if (handheld == null || changed) {
-            HAND_ROUNDS.reset();
+            HAND_ROUNDS.reset(); HAND_RESERVE.reset();
             HAND_PANEL.equip(now);
         }
         if (handheld == null) return;
         var weapon = handheld.data();
         boolean fired = !changed && weapon.cooldown() > 0 && weapon.rounds() < previous.data().rounds()
                 && !previous.data().reloading() && !weapon.reloading();
+        HAND_RESERVE.observe(weapon.reloading(), weapon.ammo().reserve());
         HAND_ROUNDS.observe(weapon.rounds(), weapon.capacity(), weapon.reloading(), fired, now);
         if (fired) {
             HAND_PANEL.fire(now);
@@ -159,13 +161,13 @@ public final class VehicleHud {
         int ink = heatWarning ? nativeColor | 0xff000000 : HologramPalette.color(0xd7fbff, style.alpha());
         var element = WeaponVehicleHudTakeoverManager.Element.AMMO_COUNT;
         var source = WeaponVehicleHudTakeoverManager.Source.SUPERB_DIRECT_FEED;
-        boolean replaced = ClientEvents.TAKEOVER.replace(element, source, g, mount, () ->
+        boolean replaced = ClientEvents.TAKEOVER.replaceNow(element, source, g, mount, () ->
                 dev.arglasses.display.WeaponPanelPolicy.commit(() -> {
                     g.fill(x - 3, y - 2, x + width + 3, y + 10, 0x88203545);
                     g.fill(x - 3, y - 2, x + width + 3, y - 1, 0x9959d6ed);
                     g.drawString(font, nativeText, x, y, ink, false);
                     return true;
-                })) && ClientEvents.TAKEOVER.consume(element, source, g, mount);
+                }));
         if (replaced && nativeText.getSiblings().isEmpty()
                 && nativeText.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents text
                 && directLavName(text.getKey()) && text.getArgs().length == 1
@@ -313,12 +315,8 @@ public final class VehicleHud {
         if (data.feed() == Feed.INFINITE && WeaponEffectsHud.reading().sample().heat() != null)
             return WeaponEffectsHud.hostHeat(g, mc, false);
         return dev.arglasses.display.WeaponPanelPolicy.commit(() -> {
-            if (!StackedAmmoHud.draw(g, layout, HAND_ROUNDS, now, data.rounds(), data.capacity(), 1, 1,
-                    options.fields.contains(dev.arglasses.display.WeaponPanelOptions.Field.WARNING),
-                    data.feed() == Feed.INFINITE ? "∞" : null,
-                    options.fields.contains(dev.arglasses.display.WeaponPanelOptions.Field.RESERVE)
-                            && data.reserve() != null && data.reserve() >= 0
-                            ? data.reserve() == Integer.MAX_VALUE ? "∞" : Integer.toString(data.reserve()) : null)) return false;
+            if (!StackedAmmoHud.draw(g,layout,HAND_ROUNDS,now,data.ammo(),HAND_RESERVE,data.rounds(),data.capacity(),
+                    1,1,options.fields.contains(dev.arglasses.display.WeaponPanelOptions.Field.WARNING))) return false;
             if (!options.expanded || !panel.visible()) return true;
             float gain = panel.animated() && ClientEvents.projection().ammoAnimation
                     ? ClientEvents.projection().motionProfile.multiplier * panel.animationStrength() : 0;
@@ -492,10 +490,7 @@ public final class VehicleHud {
             label(g,Component.translatable("layout.arglasses.weapon_panel"),x+6,y+5,w-12,ink(s,.82f));
             icon(g, gun.icon(), x+w-48, y+16, 42, 10);
             label(g,gun.name(),x+6,y+16,w-56,ink(s,1));
-            if (gun.reloading() && gun.reserve() != null && ClientEvents.projection().weapon.fields
-                    .contains(dev.arglasses.display.WeaponPanelOptions.Field.RESERVE)) {
-                label(g,key("reserve",count(gun.reserve())),x+6,y+28,w-12,ink(s,.86f));
-            } else if (modeKey != null && gun.ammoChoices() > 1) {
+            if (modeKey != null && gun.ammoChoices() > 1) {
                 label(g,key("ammo_key",modeKey),x+6,y+28,w-12,ink(s,.76f));
             }
             var status=gun.reloading()?key("reloading"):gun.cooldown()>0?key("cooldown",gun.cooldown()):
@@ -516,8 +511,10 @@ public final class VehicleHud {
             int at = y+17+i*17;
             float weight = i==selected?1:.62f;
             label(g,Component.literal((i==selected?"› ":"  ")+(i+1)+" ").append(item.name()),x+5,at,70,ink(s,weight));
-            label(g,Component.literal(item.readout()),x+77,at,w-81,
-                    rgba(item.rounds()==0?0xff7373:0xe3fbff,s.alpha()*weight));
+            int color=rgba(item.rounds()==0?0xff7373:0xe3fbff,s.alpha()*weight);
+            if (item.feed()==Feed.ENERGY && item.complete())
+                label(g,Component.literal(item.rounds()+"%"),x+77,at,w-81,color);
+            else StackedAmmoHud.compact(g,item.ammo(),item.reloading() && i == selected,x+104,at,color);
             if (item.reloading() || item.cooldown() > 0 || item.heat() != null && item.heat() >= 1) {
                 var state = item.reloading()?key("reloading"):item.heat()!=null && item.heat()>0
                         ?key("heat",item.heat()):key("cooldown",item.cooldown());

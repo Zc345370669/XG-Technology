@@ -20,7 +20,8 @@ public final class ReconCameraModule implements BirdModule {
     public static final double RANGE = 32.0;
     public static final int MAX_TARGETS = 16;
     private long lastScanTick = -1;
-    private UUID nearestTarget;
+    private UUID nearestTarget, warned;
+    private long nextWarning;
     private int visibleCount;
     private Vec3 lastKnownPosition = Vec3.ZERO;
 
@@ -44,7 +45,11 @@ public final class ReconCameraModule implements BirdModule {
         lastScanTick = bird.level().getGameTime();
         nearestTarget = null;
         visibleCount = 0;
-        if (!bird.isAlive() || !BirdCommandService.online(BirdCommandService.loadedOwner(bird))) return;
+        var owner = BirdCommandService.loadedOwner(bird);
+        if (!bird.isAlive() || !BirdCommandService.availableOwner(owner, bird)) return;
+        boolean identify = BirdCommandService.autonomy(bird).settings().identify()
+                && BirdCommandService.controlAuthorized(owner, bird);
+        LivingEntity threat = null;
         Vec3 origin = cameraOrigin(bird);
         AABB bounds = bird.getBoundingBox().inflate(RANGE);
         List<LivingEntity> candidates = bird.level().getEntitiesOfClass(LivingEntity.class, bounds,
@@ -58,11 +63,22 @@ public final class ReconCameraModule implements BirdModule {
             if (!NavigationModule.simulatedPath(bird, origin, candidate.getEyePosition())
                     || !bird.hasLineOfSight(candidate)) continue;
             if (visibleCount < MAX_TARGETS) visibleCount++;
+            if (identify && candidate instanceof net.minecraft.world.entity.monster.Enemy
+                    && !dev.arglasses.compat.entity.EntityRelations.friendly(candidate, owner, bird.getOwnerId())
+                    && (threat == null || candidate.distanceToSqr(bird) < threat.distanceToSqr(bird)))
+                threat = candidate;
             if (distance < nearestDistance) {
                 nearestDistance = distance;
                 nearestTarget = candidate.getUUID();
                 lastKnownPosition = candidate.position();
             }
+        }
+        if (threat == null) warned = null;
+        else if (!threat.getUUID().equals(warned) && lastScanTick >= nextWarning) {
+            warned = threat.getUUID();
+            nextWarning = lastScanTick + 120;
+            owner.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                    "camera.arglasses.autonomy_threat", threat.getDisplayName()), true);
         }
     }
 

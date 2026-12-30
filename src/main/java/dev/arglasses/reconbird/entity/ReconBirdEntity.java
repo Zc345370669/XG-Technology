@@ -102,6 +102,19 @@ public class ReconBirdEntity extends PathfinderMob {
     private static final EntityDataAccessor<Optional<UUID>> OWNER_ID =
             SynchedEntityData.defineId(ReconBirdEntity.class, EntityDataSerializers.OPTIONAL_UUID);
 
+    // 正值为部署开始时刻，负值表示回收。只传一次服务器游戏刻，不传每帧骨骼。
+    private static final EntityDataAccessor<Long> HINGES =
+            SynchedEntityData.defineId(ReconBirdEntity.class, EntityDataSerializers.LONG);
+    public void unfolding(){entityData.set(HINGES, Math.max(1L,level().getGameTime()));}
+    public long hingeStamp(){return entityData.get(HINGES);}
+    public float fold(float partial){
+        long stamp=hingeStamp();
+        if(stamp==0)return 0;
+        float t=Math.clamp((level().getGameTime()-Math.abs(stamp)+partial)/16f,0,1);
+        // 收翼先控速再锁定，展开时前半段快速打开，末段保留制动。
+        t=stamp<0?t*t*(3-2*t):1-(1-t)*(1-t)*(1-t);
+        return stamp<0?t:1-t;
+    }
     private static final EntityDataAccessor<CompoundTag> TELEMETRY =
             SynchedEntityData.defineId(ReconBirdEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private static final EntityDataAccessor<CompoundTag> PATROL_ROUTE =
@@ -111,6 +124,24 @@ public class ReconBirdEntity extends PathfinderMob {
 
     public int telemetryEnergy() { var tag=entityData.get(TELEMETRY); return tag.contains("Energy")?tag.getInt("Energy"):-1; }
     public int telemetryFlags() { return entityData.get(TELEMETRY).getInt("Flags"); }
+    public net.minecraft.network.chat.Component activityLabel() {
+        String activity = entityData.get(TELEMETRY).getString("Activity");
+        return net.minecraft.network.chat.Component.translatable(activity.isEmpty()
+                ? "map.arglasses.task." + telemetryTask().toLowerCase(java.util.Locale.ROOT)
+                : "camera.arglasses.activity." + activity);
+    }
+
+    public dev.arglasses.reconbird.module.navigation.AutonomyModule.Settings autonomySettings() {
+        var values = dev.arglasses.reconbird.module.navigation.AutonomyModule.Behavior.values();
+        var tag = entityData.get(TELEMETRY);
+        if (!tag.contains("Distance")) return dev.arglasses.reconbird.module.navigation.AutonomyModule.Settings.DEFAULT;
+        return new dev.arglasses.reconbird.module.navigation.AutonomyModule.Settings(
+                values[Math.clamp(tag.getInt("Behavior"),0,values.length-1)],
+                values[Math.clamp(tag.getInt("Completed"),0,values.length-1)],
+                tag.getBoolean("ReturnOnLoss"), tag.getInt("Distance"), tag.getInt("Radius"),
+                tag.getInt("Altitude"), tag.getBoolean("Identify"));
+    }
+
     public String telemetryTask() { return entityData.get(TELEMETRY).getString("Task"); }
     public int telemetryWaypointIndex() {
         CompoundTag tag = entityData.get(TELEMETRY);
@@ -166,6 +197,7 @@ public class ReconBirdEntity extends PathfinderMob {
         super.defineSynchedData(builder);
         builder.define(FLIGHT_ANIMATION_STATE, FlightState.GROUNDED.wireId());
         builder.define(OWNER_ID, Optional.empty());
+        builder.define(HINGES,0L);
         builder.define(TELEMETRY, new CompoundTag());
         builder.define(PATROL_ROUTE, new CompoundTag());
     }
@@ -279,6 +311,10 @@ public class ReconBirdEntity extends PathfinderMob {
             });
             return InteractionResult.CONSUME;
         }
+        if (!BirdCommandService.controlAuthorized(operator,this)) {
+            operator.displayClientMessage(Component.translatable("radial.arglasses.needs_visor"),true);
+            return InteractionResult.CONSUME;
+        }
         if (operator.isShiftKeyDown()) {
             boolean ok = BirdCommandService.recall(operator, this);
             operator.displayClientMessage(Component.translatable(ok
@@ -295,12 +331,36 @@ public class ReconBirdEntity extends PathfinderMob {
     }
 
     /** 空手交互和转盘走同一原子回收路径，只有成功入包才移除同 UUID 实体。 */
+    /** 开锁和入包时均校验回收空间。折叠过程中有人封墙时，不允许隔墙取回。 */
+    private boolean pickupPath(ServerPlayer operator){
+        if(operator.level()!=level()||operator.distanceToSqr(this)>16)return false;
+        var delta=operator.getEyePosition().subtract(getBoundingBox().getCenter());
+        int n=Math.max(1,(int)Math.ceil(delta.length()*10));
+        for(int i=0;i<=n;i++){
+            var box=getBoundingBox().deflate(.025).move(delta.scale((double)i/n));
+            if(!level().noCollision(this,box))return false;
+        }
+        return true;
+    }
+
     public boolean recoverTo(ServerPlayer operator) {
-        if (!BirdCommandService.authorized(operator, this) || operator.distanceToSqr(this) > 16) return false;
+        if(isRemoved()||!isAlive()||operator.level()!=level()||!operator.isAlive())return false;
+        if (!BirdCommandService.authorized(operator, this) || !pickupPath(operator)) return false;
         if (operator.getInventory().getFreeSlot() < 0) {
             operator.displayClientMessage(Component.translatable("message.arreconbird.inventory_full"), true);
             return false;
         }
+        if(hingeStamp()<0)return false;
+        RemoteFlightController.stop(this);
+        entityData.set(HINGES,-Math.max(1L,level().getGameTime()));
+        return true;
+    }
+
+    /** 在收翼完成时再次校验。未提交的动作不落盘，中断后保留原实体，不预先复制物品。 */
+    private boolean commitFold(){
+        var operator=BirdCommandService.loadedOwner(this);
+        if(operator==null||!operator.isAlive()||!BirdCommandService.authorized(operator,this)
+                ||!pickupPath(operator)||operator.getInventory().getFreeSlot()<0)return false;
         ItemStack packed = ReconBirdItem.pack(this);
         if (!operator.getInventory().add(packed) || !packed.isEmpty()) return false;
         modules.require("shoulder_perch", ShoulderPerchModule.class).detach(this);
@@ -310,6 +370,7 @@ public class ReconBirdEntity extends PathfinderMob {
         return true;
     }
 
+    private long audibleStamp;
     private Long nameSeed;
 
     /** 名称种子随实体保存。所有权与身份仍由 UUID 字段确定。 */
@@ -345,6 +406,9 @@ public class ReconBirdEntity extends PathfinderMob {
         if (Float.isFinite(health) && health > 0) setHealth(Math.min(health, getMaxHealth()));
     }
 
+    private boolean waitingForOwner;
+    public boolean waitingForOwner() { return waitingForOwner; }
+
     @Override public void tick() {
         if (!level().isClientSide() && isAlive() && !isRemoved()) {
             if (modules.require("shoulder_perch", ShoulderPerchModule.class).awaitingOwner()) {
@@ -356,14 +420,16 @@ public class ReconBirdEntity extends PathfinderMob {
                 dev.arglasses.core.persistence.DeviceDirectory.of(serverLevel.getServer()).locate(this);
             // Invalidate owner-dependent movement before vanilla applies last tick's velocity.
             var navigation = modules.require("navigation", NavigationModule.class);
-            if (getOwnerId() != null && (navigation.hasTarget() || observation.active()
-                    || modules.require("owner_recall", OwnerRecallModule.class).active())
-                    && !BirdCommandService.availableOwner(BirdCommandService.loadedOwner(this), this)) {
-                suspendOwnerControl();
-            }
-            navigation.validateTarget(this);
+            var owner = BirdCommandService.loadedOwner(this);
+            boolean offline = getOwnerId() != null && !BirdCommandService.availableOwner(owner, this);
+            if (offline && !waitingForOwner) suspendOwnerControl();
+            else if (!offline && waitingForOwner) navigation.resetSteering();
+            waitingForOwner = offline;
+            if (!waitingForOwner && !RemoteFlightController.active(this) && navigation.hasTarget()
+                    && modules.require("flight", FlightModule.class).state() == FlightState.HOVERING)
+                modules.require("flight", FlightModule.class).requestState(FlightState.FLYING);
             observation.tick(this);
-            RemoteFlightController.active(this);
+            if (!waitingForOwner && !RemoteFlightController.active(this)) navigation.validateTarget(this);
             AutoTargetTracker.tick(this);
         }
         if (!level().isClientSide() && isAlive() && isNoGravity() && getDeltaMovement().lengthSqr() > 0
@@ -371,9 +437,24 @@ public class ReconBirdEntity extends PathfinderMob {
             setDeltaMovement(Vec3.ZERO);
         }
         super.tick();
+        if(level().isClientSide()&&hingeStamp()!=0&&hingeStamp()!=audibleStamp){
+            audibleStamp=hingeStamp();
+            long delta=level().getGameTime()-Math.abs(audibleStamp);
+            if(delta>=0&&delta<12)level().playLocalSound(getX(),getY(),getZ(),
+                    net.minecraft.sounds.SoundEvent.createVariableRangeEvent(dev.arglasses.ARGlasses.id(
+                        audibleStamp<0?"optic.stow":"optic.deploy")),net.minecraft.sounds.SoundSource.PLAYERS,
+                    dev.arglasses.arsenal.ArsenalConfig.OPTIC_VOLUME.get().floatValue(),1f,false);
+        }
         if (!level().isClientSide() && isAlive() && !isRemoved()) {
             modules.serverTick();
-            RemoteFlightController.apply(this);
+            if(hingeStamp()<0){
+                setDeltaMovement(Vec3.ZERO);
+                if(level().getGameTime()+hingeStamp()>=16){
+                    entityData.set(HINGES,0L);
+                    if(commitFold())return;
+                    unfolding();
+                }
+            }else RemoteFlightController.apply(this);
             syncVisualFlightState();
             syncPatrolRoute();
             syncTelemetry();
@@ -383,16 +464,18 @@ public class ReconBirdEntity extends PathfinderMob {
 
     public void suspendOwnerControl(boolean loggingOut) {
         var navigation = modules.require("navigation", NavigationModule.class);
-        boolean hadTarget = navigation.hasTarget();
-        clearControlSessions();
-        modules.require("owner_recall", OwnerRecallModule.class).cancel(this);
+        waitingForOwner = true;
+        observation.clear(this);
+        RemoteFlightController.stop(this);
+        if(modules.require("owner_recall", OwnerRecallModule.class).active())navigation.clearTarget();
         var shoulder = modules.require("shoulder_perch", ShoulderPerchModule.class);
         if (loggingOut) shoulder.suspendForLogout(this);
         else shoulder.detach(this);
-        if (hadTarget) {
-            navigation.clearTarget();
-            setDeltaMovement(Vec3.ZERO);
-        }
+        navigation.resetSteering();
+        setDeltaMovement(Vec3.ZERO);
+        var flight = modules.require("flight", FlightModule.class);
+        if (flight.state() == FlightState.FLYING || flight.state() == FlightState.GLIDING)
+            flight.requestState(FlightState.HOVERING);
     }
 
     private void clearControlSessions() {
@@ -436,13 +519,18 @@ public class ReconBirdEntity extends PathfinderMob {
         modules.require("storage", StorageModule.class).saveItems(storageData, registryAccess());
         data.put("storage", storageData);
         tag.put("BirdModules", data);
+        var tracking = targetTracker.save();
+        if (!tracking.isEmpty()) tag.put("BirdTracking", tracking);
         // Legacy key for backwards compatibility with v0.9.
         if (getOwnerId() != null) tag.putUUID("Owner", getOwnerId());
     }
     @Override public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         nameSeed = tag.contains("DeviceNameSeed", net.minecraft.nbt.Tag.TAG_LONG) ? tag.getLong("DeviceNameSeed") : null;
-        if (!level().isClientSide()) clearControlSessions();
+        if (!level().isClientSide()) {
+            clearControlSessions();
+            targetTracker.load(tag.getCompound("BirdTracking"));
+        }
         if (tag.contains("BirdModules", 10)) {
             CompoundTag data = tag.getCompound("BirdModules");
             modules.load(data);

@@ -9,6 +9,10 @@ import dev.arglasses.integration.connection.CameraSessions;
 import dev.arglasses.equipment.Equipment;
 import dev.arglasses.equipment.EquipmentTransactions;
 import dev.arglasses.storage.Storage;
+import dev.arglasses.craft.HoloCraftConfig;
+import dev.arglasses.craft.HoloCraftProgress;
+import dev.arglasses.core.smart.PlayerTech;
+import dev.arglasses.core.smart.TechConfig;
 import dev.arglasses.upgrade.Upgrades;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -25,7 +29,25 @@ public final class ARGlassesMod {
                 dev.arglasses.core.config.ReconFlightConfig.SPEC, "arglasses-flight.toml");
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT,
                 dev.arglasses.core.config.FusionConfig.CLIENT);
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,TechConfig.SPEC,"arglasses-tech.toml");
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER, HoloCraftConfig.SERVER, "arglasses-holocraft.toml");
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, HoloCraftConfig.SPEC_CLIENT, "arglasses-holocraft-client.toml");
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,
+                dev.arglasses.warehouse.WarehouseConfig.SPEC, "arglasses-storage.toml");
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER, dev.arglasses.arsenal.ArsenalConfig.SERVER,
+                "arglasses-arsenal-server.toml");
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, dev.arglasses.arsenal.ArsenalConfig.CLIENT,
+                "arglasses-arsenal-client.toml");
+        HoloCraftProgress.ATTACHMENTS.register(modBus);
+        dev.arglasses.craft.CraftLocks.ATTACHMENTS.register(modBus);
+        NeoForge.EVENT_BUS.addListener(HoloCraftProgress::crafted);
+        NeoForge.EVENT_BUS.addListener(HoloCraftProgress::login);
+        NeoForge.EVENT_BUS.addListener(HoloCraftProgress::commands);
+        NeoForge.EVENT_BUS.addListener(dev.arglasses.warehouse.WarehouseCommands::register);
+        NeoForge.EVENT_BUS.addListener(dev.arglasses.warehouse.WarehouseAutomation::tick);
+        NeoForge.EVENT_BUS.addListener(dev.arglasses.craft.HoloCraftNetwork::tick);
         LegacyRegistryAliases.register();
+        dev.arglasses.sandbox.Desk.register(modBus);
         BirdEntities.ENTITIES.register(modBus);
         BirdItems.ITEMS.register(modBus);
         DeviceIdentity.COMPONENTS.register(modBus);
@@ -37,8 +59,12 @@ public final class ARGlassesMod {
         Equipment.ATTACHMENTS.register(modBus);
         Upgrades.COMPONENTS.register(modBus);
         Storage.ATTACHMENTS.register(modBus);
+        dev.arglasses.storage.Favorites.ATTACHMENTS.register(modBus);
+        PlayerTech.ATTACHMENTS.register(modBus);
         dev.arglasses.storage.BackpackMenu.MENUS.register(modBus);
         modBus.addListener(CoreNetwork::register);
+        modBus.addListener((net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent event) ->
+                event.enqueueWork(dev.arglasses.physics.EndlessGravityEnvironment::registerSupported));
         modBus.addListener(net.neoforged.bus.api.EventPriority.LOWEST, dev.arglasses.equipment.TechnologyTab::register);
         modBus.addListener(dev.arglasses.equipment.TechnologyTab::contents);
         NeoForge.EVENT_BUS.addListener(Equipment::prepareDrop);
@@ -47,7 +73,17 @@ public final class ARGlassesMod {
         NeoForge.EVENT_BUS.addListener(EquipmentTransactions::login);
         NeoForge.EVENT_BUS.addListener(EquipmentTransactions::logout);
         NeoForge.EVENT_BUS.addListener(EquipmentTransactions::respawn);
+        NeoForge.EVENT_BUS.addListener(PlayerTech::login);
+        NeoForge.EVENT_BUS.addListener(PlayerTech::respawn);
+        NeoForge.EVENT_BUS.addListener(PlayerTech::changedDimension);
+        NeoForge.EVENT_BUS.addListener(PlayerTech::tick);
+        NeoForge.EVENT_BUS.addListener(PlayerTech::mode);
+        NeoForge.EVENT_BUS.addListener(dev.arglasses.storage.Favorites::login);
+        NeoForge.EVENT_BUS.addListener(dev.arglasses.storage.Favorites::respawn);
+        NeoForge.EVENT_BUS.addListener(dev.arglasses.core.smart.MapPrivacy::tick);
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST,dev.arglasses.core.smart.MapPrivacy::death);
+        NeoForge.EVENT_BUS.addListener(dev.arglasses.core.smart.MapPrivacy::cloneData);
         NeoForge.EVENT_BUS.addListener(dev.arglasses.storage.BackpackWatch::tick);
-        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, Equipment::onDeathDrops);
+        NeoForge.EVENT_BUS.addListener(dev.arglasses.storage.SmartInventory::tick);
     }
 }

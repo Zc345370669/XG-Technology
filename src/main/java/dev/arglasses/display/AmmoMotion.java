@@ -2,21 +2,21 @@ package dev.arglasses.display;
 
 /** 区分射击、装填、换枪与容量变化。快照合并时仍能捕获十位跨越。 */
 public final class AmmoMotion {
-    private int rounds = -1, capacity = -1, previous = -1;
+    private int rounds = -1, capacity = -1;
     private boolean reloading;
-    private long spentAt = -1, milestoneAt = -1, loadedAt = -1, reloadEndedAt = -1;
+    private long milestoneAt = -1, loadedAt = -1;
     private float spring, speedAtSpring, queued;
     private long frameAt = -1;
 
-    public record Frame(int previous, float recoil, float milestone, float ring, float ghost, float loaded) {}
+    public record Frame(float recoil, float milestone, float loaded) {}
 
     public static boolean crossedTen(int before, int after) {
         return after >= 0 && after < before && before / 10 > after / 10;
     }
 
     public void reset() {
-        rounds = capacity = previous = -1;
-        spentAt = milestoneAt = loadedAt = reloadEndedAt = -1;
+        rounds = capacity = -1;
+        milestoneAt = loadedAt = -1;
         reloading = false;
         spring = speedAtSpring = queued = 0;
         frameAt = -1;
@@ -28,21 +28,13 @@ public final class AmmoMotion {
         if (max != capacity) reset();
         if (rounds >= 0 && count < rounds && !reload && !reloading && shotEvidence) {
             queued = Math.min(2.4f, queued + Math.min(3, rounds - count));
-            previous = rounds;
-            spentAt = now;
             if (max > 0 && crossedTen(rounds, count)) milestoneAt = now;
         } else if (rounds >= 0 && count > rounds && (reload || reloading)) {
             loadedAt = now;
         }
-        if (reloading && !reload) reloadEndedAt = now;
         rounds = count;
         capacity = max;
         reloading = reload;
-    }
-
-    /** 备用弹药显示随真实换弹开启，随后平滑淡出。 */
-    public float reserveAlpha(long now) {
-        return reloading ? 1 : sample(now, reloadEndedAt, 380);
     }
 
     public Frame frame(long now, float duration, float speed) {
@@ -61,10 +53,9 @@ public final class AmmoMotion {
         frameAt = now;
         float milestone = sample(now, milestoneAt, duration / speed);
         float progress = 1 - milestone;
-        return new Frame(previous, spring,
+        return new Frame(spring,
                 milestone * milestone * (float)Math.cos(progress * 11),
-                milestone > 0 && progress < .74f ? progress / .74f : -1,
-                sample(now, spentAt, duration * .32f), sample(now, loadedAt, duration * .7f));
+                sample(now, loadedAt, duration * .7f));
     }
 
     private static float sample(long now, long start, float duration) {

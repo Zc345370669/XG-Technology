@@ -18,6 +18,7 @@ public final class BirdTelemetry {
     public static final int RECOVERY = 64;
     public static final int HAS_NAVIGATION_TARGET = 128;
     public static final int WAITING_FOR_OWNER = 256;
+    public static final int ENERGY_RESERVE = 512;
 
     private BirdTelemetry() {}
 
@@ -35,15 +36,27 @@ public final class BirdTelemetry {
         if (bird.targetTracker().targetVisible()) flags |= TARGET_VISIBLE;
         if (navigation.isStalled() || patrol.recovering()) flags |= RECOVERY;
         if (navigation.hasTarget()) flags |= HAS_NAVIGATION_TARGET;
-        if (patrol.waitingForOwner()) flags |= WAITING_FOR_OWNER;
+        if (patrol.waitingForOwner() || bird.waitingForOwner()) flags |= WAITING_FOR_OWNER;
+        var energy=modules.require("energy",dev.arglasses.reconbird.module.power.EnergyModule.class);
+        if (energy.low()) flags |= ENERGY_RESERVE;
         tag.putInt("Flags", flags);
-        tag.putInt("Energy",modules.require("energy",dev.arglasses.reconbird.module.power.EnergyModule.class).percent());
+        tag.putInt("Energy",energy.percent());
         var orbit = modules.require("orbit", dev.arglasses.reconbird.module.navigation.OrbitModule.class);
         tag.putString("Task", orbit.holding() ? "SAFE_HOLD" : switch (orbit.mode()) {
             case PLAYER -> "ORBIT_PLAYER";
             case FIXED -> "ORBIT_FIXED";
             case OFF -> patrol.mode().name();
         });
+        var autonomy = dev.arglasses.reconbird.module.navigation.BirdCommandService.autonomy(bird);
+        var prefs = autonomy.settings();
+        tag.putInt("Behavior", prefs.idle().ordinal());
+        tag.putInt("Completed", prefs.completed().ordinal());
+        tag.putBoolean("ReturnOnLoss", prefs.returnOnLoss());
+        tag.putInt("Distance", prefs.distance());
+        tag.putInt("Radius", prefs.radius());
+        tag.putInt("Altitude", prefs.height());
+        tag.putBoolean("Identify", prefs.identify());
+        tag.putString("Activity", activity(flags, patrol, orbit, autonomy.holding()));
         tag.putInt("Index", patrol.waypointIndex());
         tag.putInt("Count", patrol.waypointCount());
         var waypoint = patrol.currentWaypoint();
@@ -54,5 +67,21 @@ public final class BirdTelemetry {
             tag.putDouble("Z", waypoint.z);
         }
         return tag;
+    }
+
+    private static String activity(int flags, PatrolReturnModule patrol,
+            dev.arglasses.reconbird.module.navigation.OrbitModule orbit, boolean hold) {
+        if ((flags & WAITING_FOR_OWNER) != 0) return "disconnected";
+        if ((flags & REMOTE) != 0) return "manual";
+        if ((flags & RECOVERY) != 0) return "replanning";
+        if ((flags & RECALL) != 0 || patrol.mode() == PatrolReturnModule.Mode.RETURNING) return "returning";
+        if ((flags & TRACKING) != 0) return "tracking";
+        if (patrol.mode() == PatrolReturnModule.Mode.PATROL || (flags & HAS_NAVIGATION_TARGET) != 0
+                && orbit.mode() == dev.arglasses.reconbird.module.navigation.OrbitModule.Mode.OFF
+                && (flags & FOLLOW) == 0) return "mission";
+        if (hold || orbit.holding() || patrol.mode() == PatrolReturnModule.Mode.PAUSED) return "holding";
+        if ((flags & FOLLOW) != 0 || orbit.trackingOwner()) return "following";
+        if (orbit.mode() != dev.arglasses.reconbird.module.navigation.OrbitModule.Mode.OFF) return "patrolling";
+        return "holding";
     }
 }

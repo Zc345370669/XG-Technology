@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.arglasses.storage.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["PickupOverflow", "DeathDrops", "WarehouseShutdown"],
+  "injectors": {"defaultRequire": 1}
+}

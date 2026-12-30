@@ -37,7 +37,6 @@ public final class CameraSessions {
     public static final UUID NO_DEVICE = new UUID(0, 0);
     private static final String SELECTION = "arglasses_camera_selection";
     private static final int LEASE_TICKS = 60;
-    private static final int VIEW_DISTANCE_SQR = 128 * 128;
     private static final Map<ServerPlayer, Lease> LEASES = new WeakHashMap<>();
     private static Consumer<State> receiver = ignored -> {};
     private static Consumer<SharedTarget> detection = ignored -> {};
@@ -125,7 +124,7 @@ public final class CameraSessions {
         if (!(player.serverLevel().getEntity(id) instanceof ReconBirdEntity bird) || !bird.isAlive() || bird.isRemoved())
             return new State(Status.UNLOADED, id, -1);
         if (!DeviceAccess.allows(player, id, bird.getOwnerId(), DevicePermission.VIEW)) return inactive(Status.DENIED);
-        if (player.distanceToSqr(bird) > VIEW_DISTANCE_SQR) return new State(Status.OUT_OF_RANGE, id, -1);
+        if (player.distanceToSqr(bird) > dev.arglasses.core.smart.PlayerTech.communicationsSquared(player)) return new State(Status.OUT_OF_RANGE, id, -1);
         return new State(Status.ACTIVE, id, bird.getId());
     }
 

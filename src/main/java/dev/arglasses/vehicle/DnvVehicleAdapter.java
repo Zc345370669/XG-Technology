@@ -17,19 +17,10 @@ final class DnvVehicleAdapter implements VehicleAdapters.Adapter {
         if (mod.isEmpty()) return null;
         String version = mod.get().getModInfo().getVersion().toString();
         String implementation = entity.getClass().getName();
-        if (version.equals("1.1.64-sbw0.8.9.1")) {
-            return switch (implementation) {
-                case "com.liucodex.doggiesnewvehicle.armored.DnvApocalypseEntity",
-                     "com.liucodex.doggiesnewvehicle.armored.DnvProject612Entity",
-                     "com.liucodex.doggiesnewvehicle.armored.DnvBlizzardEntity" ->
-                        SuperbVehicleAdapter.readVehicle(player, entity, false);
-                default -> null;
-            };
-        }
-        if (!version.equals("1.20") || !implementation.startsWith("com.liucodex.")) return null;
+        if (!implementation.startsWith("com.liucodex.")) return null;
         // DNV 独立原生叠层的射控语义不同。本适配只使用双方共有的、可验证的座位与底盘同步值。
         String type=net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getPath();
-        boolean baseStrip=type.equals("apocalypse") || type.equals("project612");
+        boolean baseStrip=version.equals("1.20") && (type.equals("apocalypse") || type.equals("project612"));
         return SuperbVehicleAdapter.readVehicle(player,entity,baseStrip);
     }
 }

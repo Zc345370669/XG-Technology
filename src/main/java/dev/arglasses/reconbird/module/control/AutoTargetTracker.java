@@ -5,31 +5,32 @@ import dev.arglasses.reconbird.module.flight.FlightModule;
 import dev.arglasses.reconbird.module.navigation.BirdCommandService;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.world.level.Level;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import dev.arglasses.reconbird.module.navigation.NavigationModule;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import java.util.UUID;
 
-/** 仅服务端生效的短期目标跟踪；不保存 NBT，不强制加载区块。 */
+/** 目标跟踪保存最后已知位置和剩余搜索容限，重启后重新核实实体与权限。 */
 public final class AutoTargetTracker {
     private static final double TARGET_RANGE_SQR = 64 * 64;
     private static final int LOST_LIMIT = 60;
-    private record Session(java.lang.ref.WeakReference<ServerPlayer> owner, UUID target, Vec3 lastSeen, int lostTicks,
-                           ResourceKey<Level> dimension, long lastTick) {}
+    private record Session(UUID target, Vec3 lastSeen, int lostTicks, ResourceLocation dimension, boolean visible) {}
     private Session session;
 
     public AutoTargetTracker() {}
 
     public static void request(ServerPlayer owner, ReconBirdEntity bird, UUID targetId, boolean enabled) {
-        if (!BirdCommandService.authorized(owner, bird)) return;
+        if (!BirdCommandService.controlAuthorized(owner, bird)) return;
         if (!enabled) { stop(bird); return; }
         if (RemoteFlightController.active(bird)) return; // 手动控制优先
         LivingEntity target = find(bird, targetId);
         if (target == null || !visible(bird, target) || !BirdCommandService.stop(owner, bird)) return;
-        bird.targetTracker().session = new Session(new java.lang.ref.WeakReference<>(owner), targetId, target.position(), 0, bird.level().dimension(), bird.level().getGameTime());
+        BirdCommandService.autonomy(bird).clearHold();
+        bird.targetTracker().session = new Session(targetId, target.position(), 0, bird.level().dimension().location(), true);
     }
 
     public static void stop(ReconBirdEntity bird) {
@@ -42,22 +43,25 @@ public final class AutoTargetTracker {
     /** 融合层只共享仍可见的服务端跟随目标，遮挡后不再发布其位置。 */
     public UUID visibleTarget() { return targetVisible() ? session.target() : null; }
 
-    public boolean targetVisible() { return session != null && session.lostTicks() == 0; }
+    public boolean targetVisible() { return session != null && session.visible(); }
 
     public static void tick(ReconBirdEntity bird) {
         Session s = bird.targetTracker().session;
         if (s == null) return;
-        long now = bird.level().getGameTime();
-        // A session must never survive a world/dimension change or a clock rollback.
-        if (!BirdCommandService.authorized(s.owner().get(), bird)
-                || !s.dimension().equals(bird.level().dimension())
-                || now < s.lastTick() || RemoteFlightController.active(bird)) { stop(bird); return; }
+        if (!s.dimension().equals(bird.level().dimension().location())) { stop(bird); return; }
+        var owner = BirdCommandService.loadedOwner(bird);
+        boolean manual = RemoteFlightController.active(bird);
+        if (manual || !BirdCommandService.authorized(owner, bird)) {
+            if (s.visible()) bird.targetTracker().session = new Session(s.target(), s.lastSeen(), s.lostTicks(), s.dimension(), false);
+            if (!manual) bird.getBirdModules().require("navigation", NavigationModule.class).clearTarget();
+            return;
+        }
         LivingEntity target = find(bird, s.target);
         boolean seen = target != null && visible(bird, target);
         int lost = seen ? 0 : s.lostTicks + 1;
         if (lost > LOST_LIMIT) { stop(bird); return; }
         Vec3 last = seen ? target.position() : s.lastSeen;
-        bird.targetTracker().session = new Session(s.owner, s.target, last, lost, s.dimension, now);
+        bird.targetTracker().session = new Session(s.target, last, lost, s.dimension, seen);
         // 跟踪时保留水平 9 格安全距离；遮挡时只搜索最后已知位置，不穿墙追踪。
         Vec3 desired;
         if (seen) {
@@ -80,6 +84,30 @@ public final class AutoTargetTracker {
         } else {
             stop(bird);
         }
+    }
+
+    /** 只保存可重新验证的数据，旧版本和未保存目标的实体自然保持空闲。 */
+    public CompoundTag save() {
+        var tag = new CompoundTag();
+        if (session == null) return tag;
+        tag.putUUID("Target", session.target());
+        tag.putString("Dimension", session.dimension().toString());
+        tag.putDouble("X", session.lastSeen().x);
+        tag.putDouble("Y", session.lastSeen().y);
+        tag.putDouble("Z", session.lastSeen().z);
+        tag.putInt("Lost", session.lostTicks());
+        return tag;
+    }
+
+    public void load(CompoundTag tag) {
+        session = null;
+        if (!tag.hasUUID("Target") || !tag.contains("X", Tag.TAG_ANY_NUMERIC)
+                || !tag.contains("Y", Tag.TAG_ANY_NUMERIC) || !tag.contains("Z", Tag.TAG_ANY_NUMERIC)) return;
+        var dimension = ResourceLocation.tryParse(tag.getString("Dimension"));
+        var last = new Vec3(tag.getDouble("X"), tag.getDouble("Y"), tag.getDouble("Z"));
+        if (dimension == null || !Double.isFinite(last.lengthSqr()) || Math.abs(last.x) > 30_000_000
+                || Math.abs(last.z) > 30_000_000 || Math.abs(last.y) > 4096) return;
+        session = new Session(tag.getUUID("Target"), last, Math.clamp(tag.getInt("Lost"), 0, LOST_LIMIT), dimension, false);
     }
 
     private static LivingEntity find(ReconBirdEntity bird, UUID id) {

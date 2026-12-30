@@ -15,7 +15,7 @@ public abstract class ConsoleScreen extends Screen {
     protected int panelWidth;
     protected int panelHeight;
 
-    protected ConsoleScreen(String key) { super(Component.translatable(key)); }
+    protected ConsoleScreen(String key) { super(key.equals("smart.arglasses.terminal")?OpticText.label(key):Component.translatable(key)); }
 
     @Override
     protected void init() {

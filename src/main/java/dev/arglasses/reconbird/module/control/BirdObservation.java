@@ -31,13 +31,12 @@ public final class BirdObservation {
     public void tick(ReconBirdEntity bird) {
         if (viewer == null) return;
         long elapsed = bird.level().getGameTime() - lastTick;
-        if (elapsed < 0 || elapsed > LEASE_TICKS || !BirdCommandService.authorized(viewer.get(), bird)) clear(bird);
+        if (elapsed < 0 || elapsed > LEASE_TICKS || !BirdCommandService.controlAuthorized(viewer.get(), bird)) clear(bird);
     }
 
     public void clear(ReconBirdEntity bird) {
         if (viewer == null) return;
         viewer = null;
         RemoteFlightController.stop(bird);
-        AutoTargetTracker.stop(bird);
     }
 }

@@ -1,3 +1,45 @@
+# CP10 · v0.22.1-survey-alpha
+
+本次离线构建复用已缓存的 NeoForm 和第三方编译 API，交付不含本机缓存或验收驱动。tools/bench_glyphs.py 生成的局部中文字库也覆盖导航和紧急脱困提示。更新字库时使用 Noto Sans CJK Regular 合集的简中字体。
+
+使用 Java 21、Gradle Wrapper 8.14.3、NeoGradle 7.1.38、NeoForge 21.1.235 与 Minecraft 1.21.1。根目录执行 ./gradlew build，Windows 用 gradlew.bat build。在 build/libs 选择模组本体。离线验证采用本地缓存，首次联网请保留仓库声明。测试驱动不属于模组。
+
+[本次验收记录](CP10.md)
+
+---
+
+## 以下为历史记录，保留原版次含义
+
+## 第 42 阶段 CP7 · 内部验收
+
+Java 21，Gradle Wrapper 8.14.3，NeoGradle 7.1.38。先执行 `./gradlew build`，可选执行 `./gradlew runGameTestServer -PxgGameTestNamespaces=arglasses_table`。联网或完整依赖缓存是必要条件。不要从历史测试目录复制旧 JAR。命中音源可在根目录用 Python、NumPy、SciPy 和 FFmpeg 执行 `python tools/hit_fx.py` 重建。验证环境与正式构建的差异见联合报告（历史交付包）。
+
+---
+
+## CP6 · 内部测试
+
+Java 21 和原 Wrapper。常规构建使用 ./gradlew build。tools/radar_fx.py 可在根目录用 Python、NumPy、SciPy、FFmpeg 重建本轮音效，构建 JAR 无需执行。验收环境与限制见 validation/pulse/REPORT.md。
+
+---
+
+# CP5 构建与验证
+
+使用 JDK 21 和自带的 Gradle 8.14.3 Wrapper。NeoGradle 7.1.38、NeoForge 21.1.235。工程根目录与 gradlew 同级。先在隔离副本中确认 java -version，Linux/macOS 执行以下命令，Windows 将 ./gradlew 替换为 .\gradlew.bat。
+
+```sh
+./gradlew clean build
+./gradlew runGameTestServer -PxgGameTestNamespaces=arglasses_table
+./gradlew runClient
+```
+
+安装包输出到 build/libs。首次需要访问 Gradle、NeoForge、Minecraft、Maven Central 以及 build.gradle 声明的 JEI 和 EMI API 仓库。后两者仅为编译依赖。不要把整个源码包放进 mods。
+
+本次实际运行的是离线 build 与指定命名空间的 runGameTestServer。环境使用预置 Gradle 缓存、NeoForm 产物、JEI/EMI API 和外部初始化脚本，发布配置保留原依赖，不附带第三方 API 包。日志中的本地路径已经脱敏。本轮没有完成空缓存在线构建。临时测试驱动已移出，runClient 按正常入口启动。测试证据见 实测记录（历史交付包）。
+
+---
+
+以下为历史版本资料，操作和构建说明以 CP5 章节为准。
+
 # 开发指南
 
 安装 JDK 21。工程使用 Gradle Wrapper 8.14.3、NeoGradle 7.1.38 和 NeoForge 21.1.235。首次构建需要下载 Gradle、NeoForge、Minecraft 映射及素材。Linux 或 macOS 在项目根目录执行：

@@ -1,5 +1,6 @@
 package dev.arglasses.vehicle;
 
+import dev.arglasses.display.Ammunition;
 import java.util.List;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -33,15 +34,12 @@ public record VehicleReading(Kind kind, Role role, Component name, int seat, int
             };
         }
 
-        /** 根据确认的供弹类型格式化状态栏数值，直供武器没有弹匣容量。 */
-        public String readout() {
-            if (!complete()) return "—";
-            return switch (feed) {
-                case MAGAZINE -> rounds + "/" + capacity + " · " + (reserve == Integer.MAX_VALUE ? "∞" : reserve);
-                case DIRECT -> Integer.toString(rounds);
-                case ENERGY -> rounds + "%";
-                case INFINITE -> "∞";
-                case UNKNOWN -> "—";
+        public Ammunition ammo() {
+            return switch(feed) {
+                case MAGAZINE -> Ammunition.magazine(rounds,reserve,reserve!=null && reserve==Integer.MAX_VALUE);
+                case DIRECT -> Ammunition.direct(rounds);
+                case INFINITE -> rounds==Integer.MAX_VALUE?Ammunition.infinite():Ammunition.none();
+                case ENERGY, UNKNOWN -> Ammunition.none();
             };
         }
 

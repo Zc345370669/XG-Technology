@@ -24,6 +24,8 @@ public final class NetworkCodecTest {
         roundTrip(RemoteControlPayload.STREAM_CODEC,
                 new RemoteControlPayload(HEADER, (byte) 1, (byte) -1, (byte) 1, -122.5F, 35F, true));
         roundTrip(RemoteControlPayload.STREAM_CODEC,
+                new RemoteControlPayload(HEADER,(byte)0,(byte)1,(byte)-1,48F,-12F,true,true,true));
+        roundTrip(RemoteControlPayload.STREAM_CODEC,
                 new RemoteControlPayload(HEADER, (byte) 0, (byte) 0, (byte) 0, 0, 0, false));
         roundTrip(TargetFollowPayload.STREAM_CODEC, new TargetFollowPayload(HEADER, new UUID(12, 34), true));
         roundTrip(WheelCommandPayload.STREAM_CODEC, new WheelCommandPayload(HEADER, WheelCommandPayload.RECALL));

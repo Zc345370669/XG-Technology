@@ -10,10 +10,18 @@ public final class CoreNetwork {
     private CoreNetwork() {}
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("fusion-3");
+        var registrar = event.registrar("fusion-12");
         Requests.register(registrar);
+        dev.arglasses.arsenal.ArsenalNetwork.register(registrar);
+        dev.arglasses.scan.PulseNetwork.register(registrar);
         BirdNetwork.register(registrar);
         CameraSessions.registerPayloads(registrar);
+        dev.arglasses.core.smart.PlayerTech.register(registrar);
+        dev.arglasses.storage.SmartInventory.register(registrar);
+        dev.arglasses.storage.Favorites.register(registrar);
+        dev.arglasses.craft.HoloCraftNetwork.register(registrar);
+        dev.arglasses.warehouse.WarehouseNetwork.register(registrar);
+        dev.arglasses.core.smart.MapPrivacy.register(registrar);
         dev.arglasses.integration.connection.CameraContacts.register(registrar);
     }
 }

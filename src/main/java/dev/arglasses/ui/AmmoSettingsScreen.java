@@ -89,7 +89,7 @@ final class AmmoSettingsScreen extends ConsoleScreen {
         var plane = SpatialPlane.create(left + panelWidth * .64f, top + panelHeight - 52, style.depth(),
                 Math.min(1.2f, style.scale()), style.pitch(), style.yaw(), style.roll(), 420, 72).perspective(style.perspective());
         HologramRenderer.projectLocal(g, plane, 1, 0,
-                () -> StackedAmmoHud.content(g, style, settings.ammo, motion, now, current, 30, 1, 1, true));
+                () -> StackedAmmoHud.preview(g, style, settings.ammo, motion, now, current, 30, 1, 1, true));
         super.render(g, mouseX, mouseY, partial);
     }
 

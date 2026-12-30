@@ -1,232 +1,223 @@
-# ARGlasses 统一架构
+# CP8 · v0.22.1-survey-alpha
+
+## CP8 同版修订
+- Trail 的自动模式在地表脱困时采用与露天探测一致的混合通行快照。普通自动导航仅在两端都有水时选择纯游泳，显式模式独立。失败路段清除后由 FieldGuide 重查连通性。历史轨迹与尚未到达的候选分开。
+- Findings 每次收到新授权时只排序偏移量。按距离处理已抵达且已加载的格，每刻最多 180 个深层候选，深度由服务端授权确定。扫描不是区块加载请求。
+- GateSlice 把门面换到顶点所在空间，以专用投影材质的 UV2 传递有符号距离。UV1 仍承载放电等状态。Shader 不可用时让宿主绘制继续走回退路径。裁切不改变攻击判定。
+- 科技页使用双目镜真实烘焙子件。按确认的升级类别侧移展示相关组件，参数校准不创建或消耗零件物品。手持沙盘单独划分投影头、滑轨与镜片。实体方块模型和碰撞不变。
+
+Descent 分步取样已加载区块，SurfaceSweep 接管地表推进半径，ScanWorld 按同一时钟回显。光学前缘不授予资源数据。CombatEvents 依服务端实际扣除生命值统计。仅当任务弹体仍登记、对象相同且有效时才允许回查操作者，视觉层不会补发攻击。科技终端仅在成功修订及实际升档后播放校准。
+
+本次验收记录（历史交付包）
+
+---
+
+## 以下为历史记录，保留原版次含义
+
+## 第 42 阶段 CP7 · 内部验收
+
+服务器审批扫描起点和半径。SurfaceSweep.visibleRadius 取传播进度和已处理地表半径的较小值。Descent 在客户端限量预采样，road.fsh 用固定方位噪声控制波形，ScanWorld 只在已有地表面上绘制回波。Findings 沿同一触地时序读取已授权目标。普通目视识别仍可提前发现裸露矿石。
+
+伤害在服务器 LivingDamageEvent.Pre/Post 配对，按观察者、目标和类型累计。信号共用每人每刻 20 个发送名额，队列总上限 4096 项。延期发送再次检查追踪、视线和维度。客户端 ImpactLedger 按 UUID 保存最多 96 个条目，每个条目最多四个弹字和一个累计值。该显示不用于结算奖励。
+
+---
+
+## CP6 · 内部测试
+
+服务端在伤害前后读取生命值，按观察者、目标与标志合并并在刻末发送。类别保留低三位，8 为他人，16 爆炸，32 投射，64 火焰，128 外部实体。包长不变，双方须同版。客户端以实体 UUID 隔离累计值，按本机时间插值。机头参考使用同一骨架和同步姿态，摄像机偏角不参与水平控制。
+
+---
+
+# CP5 客户端与服务端
+
+- KeyboardHandler 在屏幕消费键后可能提前返回。RadialMenu 把重绑的转盘键交回带动作类型的 InputEvent.Key，只处理 PRESS。二级历史保存在单次 Screen 内，ROOT5 单独保存布局。
+- 接管时 BirdCameraView 提交三个轴、目标偏航和俯仰、加速及制动。RemoteControlPayload 校验有限数和输入范围。RemoteFlightController 校验归属、观察、通信和电量，先转向再把轴变换到世界空间。取消后恢复已有任务。FlightMotionController 不向接管中的机体追加巡航升力。
+- BirdLensRig 以游戏帧间隔平滑跟随，中心与近裁面四角缩臂。收翼用服务器游戏刻同步，同一实体完成收纳。AvianPlating 在原骨架头、肩、肘、翼尖及尾部局部坐标放样。每次绘制复用正弦表，远处降低截面边数。
+- Descent 按方位缓存三列高度，每刻最多 96 条射线。两个径向带面和外缘光幕在同一批次内绘制。road.fsh 按 Style.w 区分上空扫描与各路线，使用固定方位或弧长。地表传播和矿石授权仍来自原 SurfaceSweep。地形极陡处可能出现窄长过渡面。
+- FieldGuide 依次验证连续足迹，坐标差平方超过 20 即停止使用该段。每段目标继续交给原 Trail 碰撞搜索。队列淘汰同时结束 Future，避免轮询无返回值的任务。TableScene 与 Controls 对几何和射线点击使用相同剖切条件。
+- 新音效仅服务于客户端反馈。OpticAudio 按事件限流，扫描沿用雷达音量，收翼与展开从实体位置播放。
+
+---
+
+以下保留各阶段的历史记录。操作方式以本页顶部和当前玩家手册为准。
+
+# 第 42 阶段 CP4 · 地图、导航与扫描
+
+## 数据边界
+
+地图在客户端通过 MapAtlas 按世界、维度与用户定位个人目录。TableScene 在客户端更新 Desk 视图、Trail 和 FieldGuide。服务器对设备控制与扫描申请分别授权。无远端世界读取接口。地形显示仍由 Relief 分片处理，书签保存个人剖切厚度，实时标记只绑定当前会话。客户端不为沙盘再造一个世界。
+
+## 路径与几何
+
+1. 客户端主线程每次最多处理 4800 个单元，约每 128 个检查 1.35 毫秒软预算。触及上限留到下一次。危险、未加载或取形失败处禁止通行。快照带有玩家或坐骑宽高、碰撞盒、水和攀爬标签及已知敌对目标。
+2. 单个有界工作队列在半格图上用加权启发式查找目标段。没有入口时，局部多终点搜索按已走代价扩展。候选出口必须具备支撑、净空、可见天空和可走连接。回到客户端再确认目标，并走普通导航管线。已知足迹用于提供候选点，不能绕过当前碰撞复核。
+3. 同层拐角平滑要通过身体扫掠校验。爬梯口先升到顶再跨出。Road 以横向法线构造八条横向分带，左右独立探测净空和支撑，转角内侧限制宽度。纵向坐标是路径累计距离，分段后箭头相位保持连续。
+4. 分段 VBO 在渲染线程按可见性与预算上传。每次重规划最多留一条淡出的旧路。相同截面可复用，变化时仍可能整条替换。road.fsh 计算箭头、双边、纹理、透明度及距离衰减，着色器不可用时保留基础带面。路线与资源提示使用世界深度测试，不接管方块交互。
+
+## 扫描与资源
+
+PulseNetwork 通过服务端射线、距离和权限校验返回 pulse_reply_cp4。额外扫描深度默认零。Descent 每次扫描保留三个固定方位剖面，每环 192 个采样点，每刻最多 96 条垂直射线。空中半径不超过 8.5 格。TerrainFront 仍负责真实表面连通传播。环形几何复用 shader 的独立分支，不需要额外资源包。
+
+Findings 将普通 LOS、当前图传可见方向、表面传播和服务器批准的额外深度分开处理。每四刻复核资源索引并按同 ID 六邻接聚合。方块缓存上限 384，掉落物最多 96，缓存不是世界的完整快照。GuideInk 按轮廓形状的包围盒分面绘制，文字通常最多三组，脱困时让位。此层目前仍有每帧组装开销。
+
+## 存档与清理
+
+route.v1 记录导航模式与排队目标。explore.v1 记录至多 4096 个脚印、各 48 个入口和安全点、24 条扫描摘要以及基地等位置。两个文件分开写入，不能视为跨文件事务。读写按客户端目录隔离，临时文件优先原子移动。设备书签与历史地表是另一路数据。换世界时取消路径任务、清空索引并释放路面缓存。关闭个人图层不会改变世界或设备授权。细节见 [模块索引](MODULES.md)。
+
+---
+
+以下为历史版本资料，操作和构建说明以 CP4 章节为准。
+
+# 第 40 阶段 · 投影武装
+
+```mermaid
+flowchart TD
+    Controls["K 选区 · F8 · 机械鸟图传"] --> Rules["服务端权限与区域校验"]
+    Rules --> Plan["有界随机批次与任务生命周期"]
+    Plan --> Launch["原版发射适配器"]
+    Plan --> Sync["任务快照"]
+    Sync --> Renderer["三维投影 · 局部干扰着色器"]
+```
+
+服务端和客户端通过 `ArsenalPlan.Unit` 共享枪包资源 ID、进场时刻、持续时间和姿态曲线。`ArsenalMissions` 仅在服务端线程创建弹丸。`ProjectionAdapter` 管理可经宿主索引解析的发射能力。`ArsenalMissions` 统一验证弹丸归属、数量、加入世界和清理。`ArsenalPermission` 提供保护区否决事件。`ArsenalRenderer` 复用宿主模型、纹理和可用的骨骼动画，单独绘制光轨及干扰。局部折射采样复用的场景颜色副本，按窗口分辨率和画质管理。
+
+# 第 39 阶段 Checkpoint(11)
+
+```mermaid
+flowchart TD
+  UI["图传输入与 F8"] --> Lease["服务端控制租约"]
+  Lease --> Motion["飞行与安全避障"]
+  AI["巡逻队列、跟随与返航"] --> Motion
+  AI --> State["实体遥测"]
+  Lease --> State
+  State --> Feedback["图传、地图及设备指令"]
+```
+
+遥控租约暂停自动模块的飞行目标更新。退出租约后重新采样局部路线，保留目标、用户航点、当前索引及停留时长。观察会话只处理视角权限。有限航线、循环巡逻、跟随和返航继续复用同一组飞行模块，实体存档保存航线与自主参数。
+
+`HologramChrome` 提供标题按钮命中、视口夹紧与短时提示。背包观察和 Alt 交互共用 `ProjectedIngredients`，两种状态仍沿用 `BackpackCanvas`。仓储继续嵌在个人背包框中。科技终端用同一三维平面绘制与反投影命中，并单独保存窗口位姿。F8 指令栏的行高与滚动命中来自本地化文本，地图本身沿用 CP10 的地形投影。
+
+# 第 37 阶段架构更新
+
+```mermaid
+flowchart TD
+  Columns[已探索地图栏] --> Chunks[异步区块网格]
+  Chunks --> Projection[同一组地表和格线坐标]
+  Clock[帧时间与任务预算] --> Projection
+  Clock --> Capture[实时图传调度]
+  Inventory[服务端库存及修订] --> Menu[原版槽协议]
+  Inventory --> Observation[变更时观察快照]
+  Worn[佩戴与所有权] --> Commands[机械鸟指令与持续会话]
+```
+
+地图 GPU 顶点缓冲仍由当前客户端渲染线程创建、更新及关闭。工作线程仅接触区块冻结副本。基础采样仍存储 1×1 数据，呈现继续选择五级 LOD。摄像头保留独立实时渲染器及分场景可复用帧缓冲，图传频率随实测 CPU 时间变化。
+
+HUD 缓存保存最近实际求解的区域矩形及屏幕尺寸。全息惯性、位移插值与射击数字动画独立推进。库存收藏由玩家附件持久化，服务端从已验证的原生菜单槽确认收藏目标。自动整理按稳定槽号判定收藏并回写。观察模式只读数据并监听修订。
+
+本阶段沿用 V36 注册表、配方、模型、材质、动画和许可证。XG HoloCraft、XG Storage、XG Navigation、XG Tactical 保持后续规划。
+
+## 第 39 阶段：智能仓储与统一库存
 
 ```text
-NeoForge
-  |
-  +-- ARGlassesMod
-       |
-       +-- core.network ---- Requests, BirdNetwork, CameraSessions
-       +-- core.device ----- 物品组件 UUID、设备类型、能力
-       +-- core.permission - 控制、观看、配置、管理员
-       +-- core.persistence  主世界设备目录、维度索引、观看授权
-       +-- core.config ----- 离屏画质和最小化状态
-       +-- migration ------- 旧注册 ID 映射
-       |
-       +-- 眼镜 equipment -> projection / display / scan / ui
-       +-- 机械鸟 reconbird.entity -> reconbird.module
-       |                                |
-       |                     flight / navigation / recon / storage
-       +-- integration.connection <-----+
-                    |
-           client.camera -> projection.SpatialPlane -> 原布局编辑器
+BackpackScreen
+  +-- WarehousePanel (客户端快照/搜索/网络树/虚拟网格)
+  |        |
+  |        +-- WarehouseNetwork.Request (服务端验证意图)
+  |                 |
+  |                 v
+  +-- WarehouseService (权限/距离/维度/加载/真实容器事务)
+           |
+           +-- WarehouseStore (SavedData: 网络/绑定/权限/审计)
+           +-- Container / IItemHandler (真实物品，不复制)
+```
 
-display / ballistic / vehicle / compat
-    |         |          |          +-- YSM 头部变换
-    +---------+          +-- 原版、Superb Warfare、Doggie's New Vehicle
+- `TechRules` 是经验消耗和容量表的纯数据来源，`PlayerTech` 负责玩家档案与服务端扣经验。
+- `CraftInventory` 先规划本地库存；`WarehouseCraftBridge` 只在本地不足时调用在线仓储，再回到原规划器扣料。
+- `CraftFlip` 是 2×2/3×3 唯一翻转控制器。
+- `HudStyle` 影响 `HologramRenderer.surface` 的装饰边框；`GravityMode` 影响 `BallisticPredictor` 的受力解析。
+- F8 地图右侧面板由 `HologramMapScreen.PanelAction` 按选中对象生成，不再常驻 26 个按钮。
+
+
+## 第 38 阶段全息合成
+
+```mermaid
+flowchart LR
+    A["全息背包"] --> B["工作台会话"]
+    B --> C["库存计划"]
+    C --> D["原版结果槽"]
+    E["JEI / EMI"] --> B
+```
+
+详见 [HoloCraft 架构](HOLOCRAFT_ARCHITECTURE.md)。游戏规则配置位于逻辑服务端，客户端动效配置独立。弹药布局接收主数字与下排当前展开比例，避让以整组占用为输入。
+
+## 第 39 阶段 Work 增量
+
+```text
+CoreNetwork (fusion-11)
     |
-    +-- TaCZ 及其他已提供可信参数的武器
+    +-- WarehouseNetwork --> WarehouseService --> WarehouseStore (SavedData v2)
+    |                            |
+    |                            +-- ContainerIdentity --> 原版区块实体 UUID / 双箱拓扑
+    |                            +-- InventoryTransaction --> 玩家 / 原版库存 / 支持的库存适配
+    |
+    +-- HoloCraftNetwork --> CraftInventory --> WarehouseCraftBridge
+    |                             +-------------> 同一库存事务 / BackpackMenu
+    |
+    +-- PlayerTech --> TechTerminal (双列 —/+ 界面)
+    +-- ReconBird --> HologramMapScreen (显示与命中共用行坐标)
+客户端 BallisticPredictor --> 受力适配器 --> Endless Gravity 公开 API（可选）
 ```
 
-## 初始化与设备
+仓储查询、规划、写入与回复在服务端游戏线程执行。先校验已有连接、会话、佩戴、维度、通信距离、角色、区块与容器身份，随后按真实物品组件规划。提交前逐槽比对原快照。写入期间禁止重入，并对每次写入及撤销进行复核。网络只传输视图和意图。仓储客户端使用语言键或服务端允许的自定义名称。
 
-入口 `dev.arglasses.ARGlassesMod` 绑定旧注册映射、注册表和 NeoForge 事件。眼镜沿用 `equipment`、`projection`、`storage`、`ui` 等基线包，机械鸟迁入 `dev.arglasses.reconbird`，保留飞行、路径、控制、存储、侦察的模块接口和中文说明。所有只在客户端运行的事件和 Mixin 通过物理侧隔离。
+## 第 39 阶段续作数据路径
 
-`DeviceType` 定义能力组合，`DeviceIdentity` 保存设备 UUID，`GlassesNames` 使用统一种子、原词库和颜色。机械鸟部署后用同一 UUID 作为实体 UUID，回收时连同种子和自定义名称保存。实体的飞行与任务数据通过现有 `BirdModules` NBT 保存，旧 `Owner` 键继续兼容。眼镜的装备和收据沿用原附件 ID。
+```text
+CoreNetwork (fusion-11)
+    |-- PlayerTech --> TechLedger / NeoForge player attachment
+    |-- PulseNetwork --> loaded-world ray --> SurfaceSweep --> Targets --> MapAtlas
+    |-- WarehouseNetwork --> WarehouseService / existing inventory journal
+    |-- HoloCraftNetwork --> BackpackMenu --> vanilla ResultSlot
+client BackpackScreen --> four pages sharing one BackpackMenu
+client BackpackCanvas --> CraftFlip + CraftBlockProjection --> SpatialPlane
+client ProjectionSettings --> HudStyle choice --> same geometry and input
+```
 
-## 飞行、权限和网络
+界面持有视觉页、当前皮肤和真实菜单快照。服务端持有物品槽、仓储绑定权限、TP 账本及扫描授权。立体旋转只改变相机投影，不改变配方。投影层按前后两面和侧壁映射。
 
-`BirdModuleManager` 在实体主线程按原顺序调度飞行、导航和任务模块。原 `BirdRequest` 校验会话、拥有者、序列号、距离、同维度和流量。实体同步字段传送姿态、任务和遥测。融合 `CameraSessions` 验证眼镜装备和观看权限，会话状态按变化发送，客户端每 20 刻刷新租约。服务器已确认且可见的跟随目标通过 `integration.targetsharing.SharedTarget` 更新，数据 30 刻后失效。玩家选择写入持久数据，观看授权和设备最后部署维度写入主世界 SavedData。断线删除临时租约。设备在其他维度时，权限通过后同步暂停状态。
 
-## 全息摄像头
-
-服务端 `CameraSessions` 在会话刷新之外每 5 刻检查设备部署、同维度、存活、所有权或观看授权、距离与区块是否可用。客户端 `ReconWindow` 核对当前世界、服务端选中设备 UUID、眼镜与视角策略。首个有效画面到达后，窗口在原布局中展开。回收、失效、望远镜及全屏专注可停止附加捕获。失效渐隐只绘制短暂的发光边沿，旧帧立即作废。
+## 第 39 阶段续作的渲染与权限路径
 
 ```mermaid
 flowchart TD
-    Lease["服务端设备与观看授权"] --> Capture["ReconWindow 离屏捕获门控"]
-    Mesh["原模型头部与 camera_primary"] --> Rig["BirdLensRig"]
-    Look["显式全屏中的本地鼠标"] --> Rig
-    Motion["实体运动、飞行阶段与冲击"] --> Rig
-    Rig --> Full["全屏 Camera 与 GameRenderer"]
-    Rig --> Off["ReconCameraRenderer 独立色彩缓冲"]
-    Capture --> Off
-    Full --> Detect["识别头部八角点，分别使用当前投影"]
-    Off --> Detect
-    Detect --> Page["全屏叠加或窗口纹理坐标"]
-    Page --> Window["SpatialPlane 画面、边框及命中测试"]
+  Input["背包键与 Alt"] --> Observe["SpaceBackpack 观察态"]
+  Input --> Menu["BackpackMenu 服务端容器"]
+  Observe --> Canvas["BackpackCanvas 空间布局"]
+  Menu --> Canvas
+  Canvas --> Panel["个人背包面与仓储子页"]
+  Panel --> Warehouse["WarehouseService 主线程事务"]
+  Warehouse --> Ledger["WarehouseStore 容器授权与 UTC 额度"]
+  Flight["OwnerFollowModule 跟随目标"] --> Gimbal["BirdLensRig 三轴云台"]
+  Gimbal --> Link["全屏与实时侦察窗"]
 ```
 
-`BirdLensRig` 用渲染端的骨骼动画采样 `root → body → neck → head → camera_primary`。使用实体模型的翻转、模型比例和插值体轴，沿已验证的光轴微移。相机点与鸟体之间射线遇到方块时，将镜头收回至障碍前。两个视图同用水平 FOV 及该帧姿态，各自按画幅换算为原版使用的垂直 FOV。识别只在 `BIRD_FULLSCREEN` 和离屏捕获上下文投影。主玩家画面继续使用原版镜头和 FOV。
+- `BackpackCanvas` 的储物内容回调复用当前帧 `Placement`。鼠标交互首先使用面板命中顺序，再逆变换到相同的局部坐标。切换只替换储物格绘制，实体装备、角色预览、翻转工作台及菜单光标继续由原实例处理。
+- `BirdLensRig` 从插值实体姿态更新镜头，独立滤波俯仰、偏航和侧倾。默认和完全稳定模式使用原模型光轴的静止锚点。沉浸式、自定义模式可恢复一定程度的骨骼运动。自由观察在云台之后叠加。
+- `TaczAmmoHud` 按帧记录数字和信息的提交状态。`TaczGunHudMixin` 仅绑定已核对的 TaCZ 1.2.0 原生数字、分隔线及图标调用点。热量、命中、枪械模型和弹丸仍走原有入口。
+- `YsmEyeMount` 对支持的 YSM 构建读取真实模型双眼支点。经距离及位置校验后计算头骨局部偏移，已保存的手动档案优先。缺少相应数据则使用 YSM 原头骨及已有手动校准。
+- `WarehouseAllowance` 的日额度按网络、成员 UUID 和 UTC 日标记存放。运行时先校验实际可用容器、额度和菜单状态，再提交真实槽位编辑，仅为成功转出的数量记账。应把容器存档、玩家数据、仓储 SavedData 一并备份。
 
-移动差分在客户端实体刻采样。飞行阶段决定振幅，角速度决定侧倾，速度、加速度和伤害边沿提供其余反馈。`BirdLensMotion` 按真实帧间隔指数衰减，在镜头角度及位移反馈中分别应用观察平滑、阻尼和回位。以实体轨迹估算的气流只属于视觉层。布局投影的玩家惯性在合成端另行计算，不写回鸟体、世界物理或遥控航向。离屏目标仍用原有分画质缓存。
+## 第 39 阶段仓储增量
 
-`ReconBirdItemRenderer` 通过 NeoForge 客户端物品扩展实现同一模型的各物品显示场景，共用原有 UV、纹理和光学件。资源重载使烘焙缓存失效。各场景的物品变换设在 `models/item/recon_bird.json`。服务端仍使用原登记的设备 ID 和 NBT。
+`WarehousePanel` 在原 E 背包的仓储框内提交意图。`WarehouseNetwork` 校验菜单、维度、请求序号和会话，协议使用 `fusion-11`。`WarehouseService` 继续使用统一的通信范围、容器指纹和服务端权限。批量请求逐项验证，用一次快照返回结果。物流只调度显式启用的动作，以有界轮转预算读取实际容器。
 
-## 双行枪械 HUD 与惯性
+合成预览图和实际取出分离。`CraftReservations` 在同步库存提交时才锁定真实绑定槽位。`InventoryTransaction` 在同一主线程复核双方快照并逐槽提交，普通写入失败反向恢复已改动槽位。`WarehouseRecovery` 在触碰库存前确保存在磁盘标记。关档保存正常才清除，异常重启会禁用仓储写入。详见仓储使用指南的管理员审查流程。
 
-`ui.StackedAmmoHud` 是 TaCZ 和卓越前线手持枪械的共享投影入口。各自读取原武器状态，只有可信显示已提交时才取消原宿主的弹量层。动效由 `display.AmmoMotion` 维护，服务器同步的弹量下降且具有真实开火证据才提交冲量。普通射击数字沿同一弹簧叠加速度，`before / 10 > after / 10` 判定跨十位。容量变更和切枪重置样本。换弹中断保留真实弹量，装填完成后的亮度变化需要确认弹量实际增加。
+`SurveyProfile` 读取现有导航科技等级，用缓存过的径向位置序列增加有界测绘预算。`MapAtlas` 继续只采集客户端已加载且射线可见的真实表面；不同点数方案共用原有地图缓存格式。
 
-`hologram.ProjectionFeedback` 从相机转动、运动差分、武器反馈、载具滚转和实际爆炸包收集输入。`PhysicalResponse` 保留快层和延迟层，连续强冲击达到阈值时隔离出两条青蓝边框。投影绑定到布局的视差和单项动画强度，并随深度改变位移权重。移动冲击与同刻爆炸推力去重。交互背包和布局编辑暂停全局物理位移，准星中心及世界坐标弹着点保留真实基准。地震或外部冲击适配器可在主线程提交测得的世界方向加速度。
 
-`client.camera.ReconPanelProjection` 将摄像头中心平移与旋转分开，纹理、边框和识别框在同一平面合成。编辑器使用同一平面的逆投影做拖动命中。外接矩形超出屏幕时由视口裁切，避免锚点被挤向另一侧。
+## 统一读数与适配边界
 
-## 卓越前线仪表
+客户端 TaCZ、载具和机械鸟的读数按世界、玩家、游戏刻及对象身份失效。临时的空读数也保留到本刻结束。精确版本通过 OptionalHosts 核对，宿主只有在具体替代 HUD 提交后才让出绘制。`ReconContacts` 仅解析客户端已加载的实体，视口的可见性和服务端关系权限由现有模块各自检查。
 
-`vehicle.SuperbVehicleAdapter` 在客户端匹配真实座次、当前武器和供弹模式，返回不修改宿主的 `VehicleReading`。`ui.VehicleHud` 通过原有空间面板绘制弹药、车体、速度、能源和武器状态。普通宿主仪表只在当前载具和当前帧的全息替换成功后消隐。手持枪械继续使用原双行弹簧与武器栏。
-
-`ui.SuperbHudTheme` 在宿主 `CommonOverlay` 的当前绘制范围内处理文字及颜色纹理调用。作用域由同一个图形对象识别，绘制结束恢复原状态，兼容回退仍可调用宿主。敌我色、风险状态及专业光学或火控的语义由宿主保留。
-
-## 多物理弹道
-
-```mermaid
-flowchart TD
-    Vanilla["已识别的原版弹丸"] --> Solve["统一发射与逐刻求解"]
-    Gun["TaCZ 已同步的真实弹丸"] --> Solve
-    Vehicle["卓越前线 · 宿主炮口矩阵与武器过程"] --> Solve
-    Context["物理环境 · 受力证据"] --> Solve
-    Solve --> Trace["已加载世界分段碰撞"]
-    Solve --> Motion["目标运动与领先角"]
-    Trace --> Hud["可视化与可靠性门限"]
-    Motion --> Hud
-```
-
-弹丸速度、重力与阻力按来源确定，原版弓和三叉戟与蛋、雪球、药水具有各自的发射规则。TaCZ 在复杂实体同步完成后读取真正生成的子弹，短期显示实测弹道的参考。炮塔和飞机使用对应武器在当前机体上的宿主发射矩阵。按枪炮发射规则决定是否继承速度，载具的运动与弹丸环境力独立。
-
-`physics.BallisticPredictor` 将宿主弹道、挂点、环境和目标运动送进逐刻求解。实体脚本、不同维度、超时、错误参数及未加载区块都可能限制精确预测。无证据时保留可确认的信息。预测只改变客户端绘制。
-
-## 增加功能
-
-增加设备能力时先修改 `DeviceType`，在设备所属包实现功能。协议经 `CoreNetwork` 统一注册。修改布局需同步默认值、UI 预览、国际化及布局回归。新增武器应先核对发行版真实数据与发射周期，再扩展环境与武器适配器。修改公共接口时同步 README 架构图、此文和相关中文 JavaDoc。
-
-## v0.20.4 武器能力与摄像窗
-
-```mermaid
-flowchart TD
-    Held["当前物品或炮位"] --> Native["已核实的宿主字段"]
-    Providers["可选能力提供方"] --> Channels["独立热量和蓄力快照"]
-    Native --> Channels
-    Native --> Ammo["现有弹药和换弹读数"]
-    Channels --> Motion["热量插值与蓄力状态转换"]
-    Motion --> Hud["准星全息组件"]
-    Ammo --> Hud
-```
-
-- 手持武器与当前载具炮位分别取样。TaCZ 热量从同一物品栈的热量组件和枪包声明的最大值取得。卓越前线热量读取 `GunData.heat`，只有运行武器属性声明实际发热时才启用。有限弹匣和实际换弹数据继续来自已接入的宿主适配器。
-- 卓越前线手持蓄力读取已认领当前武器的宿主射击进度、射击延迟门槛，以及开火后是否清空进度的武器属性。真实发射造成的热量增长可确认释放。载具射线蓄力使用宿主同步的比例，满蓄力后的实际能量消耗用于确认释放。没有证据的下降走取消动画。宿主将 `GunData.charge` 用于补充电池，该字段没有接入射击蓄力 HUD。
-- `WeaponEffectSources` 对每个缺失通道接受首个可信扩展，来源标识只用于诊断，能力由数据决定。适配器抛出运行时错误或链接错误时隔离该提供方。武器和炮位切换清除视觉状态。
-- 环形热量缓存恰好 100 组方向。每条几何线都在同一批 GUI 顶点中提交。小数部分通过径向线长呈现。蓄力满值由原始快照决定，动画仅改变布局、光线、拖尾和撤回时间。
-- `ReconCameraRenderer` 只读取机械鸟的眼位、朝向及其加载区块。它以固定相机画幅提供 FBO 纹理和同帧标记。`FeedViewport` 一起映射纹理 UV 和标记坐标，`ReconPanelProjection` 再以同一三维平面投影画面、边框、准星、标记和文字。
-- `ReconPlacement` 在屏幕安全范围内为摄像窗评分，先试右上区域的小位移，再考虑缩小与其他候选位置。普通遮挡连续命中才触发，准星、瞄具与锁定情报有较高优先级。画面转角使用独立惯性及阻尼回位。`HudReservations` 可注册实际第三方 HUD 区域。
-- 挂载炮口、投射物重力和阻力分别由 `MovingPlatformPhysics`、`BallisticPredictor` 与 `PhysicsEnvironmentAdapter` 读取。如果实际发射规律没有声明速度继承，视觉惯性不会写回发射参数。投射物、骨骼、载具、宿主火控和渲染通道仍分别由既有适配器观察。
-
-## 自适应小窗、瞄具策略和生存配方
-
-```mermaid
-flowchart TD
-    Source["布局位置、避让和惯性"] --> Plane["ReconPanelProjection 屏幕归一化透视"]
-    Plane --> Draw["同一空间平面上的录像纹理、角框和命中"]
-    Optics["望远镜或可选适配器"] --> Policy["OpticHud / OpticPolicy"]
-    Policy --> Draw
-    Policy --> Layers["模块过滤、可视区域与专注恢复"]
-    Recipe["WorkbenchRecipe / CraftingGridMixin"] --> Server["服务端工作台匹配"]
-    Server --> Sync["同步给原版配方书和配方工具"]
-    Sync --> Audit["RecipeConflicts 数据包重载检查"]
-```
-
-`ReconPanelProjection` 使用实际屏幕横坐标，在中轴两侧连续计算水平偏转、俯仰、滚转和深度。角色运动与机械鸟运动的视觉反馈都叠加在投影平面，离屏相机仍使用机械鸟自己的眼位和朝向。平面旋转不反转纹理坐标。文字、识别标记和交互命中沿用该平面的投影或逆投影。
-
-`OpticHud` 在客户端汇集实体、视角、座位、使用状态与已观察的镜片几何。`OpticPolicy` 提供专注分类及局部遮挡矩形的补集。局部光学遮挡使用宿主几何包围框和 GPU GUI 裁切。全屏专注在遮罩出现时让出绘制像素，退出时普通全息层恢复透明度。机械鸟观看租约和持久任务继续独立运行。没有安全有效镜内范围时保留宿主火控，省略 AR 精确辅助。普通世界深度仍与小窗隔离。
-
-`WorkbenchRecipe` 复用原版有序形状、网络编码和配方书分类。`CraftingGridMixin` 仅在当前合成输入保留裁切前宽高，服务端匹配以及配方书都要求至少 3×3。独立的 `RecipeConflicts` 在数据同步或重载后核对形状、镜像与无序配方的材料交集。
-
-## v0.20.7 飞行、存档与地图
-
-```mermaid
-flowchart TD
-    Input["右键或指令盘"] --> Use["ReconBirdItem.use"]
-    Use --> Flight["实体飞行状态与任务"]
-    Flight --> Nav["NavigationModule 局部路径与范围"]
-    Nav --> Safe["原版方块／实体碰撞 · DynamicStructures"]
-    Flight --> Store["区块实体 NBT 模块"]
-    Flight --> Sync["服务端实体同步时序"]
-    Sync --> Atlas["本地可见地表和轨迹 · MapAtlas"]
-    Atlas --> View["同一三维投影 · 地形、路线及命中"]
-    Atlas --> IO["不可变缓存快照 · MapStore"]
-```
-
-```mermaid
-stateDiagram-v2
-    [*] --> Stowed
-    Stowed --> Throwing: 校验成功并生成实体
-    Throwing --> Orbit: 离手后爬升
-    Throwing --> Hold: 受阻待命
-    Orbit --> Task: 导航或遥控
-    Orbit --> Hold: 空间不足
-    Hold --> Orbit: 重新发现安全方向
-    Task --> Perched: 召回并确认实际肩位
-    Orbit --> Perched: 召回并确认实际肩位
-    Perched --> Restore: 保存后重新加载
-    Restore --> Perched: 同维度主人及空间有效
-    Restore --> Hold: 安全窗口到期
-    Hold --> Stowed: 近距离回收且入包成功
-    Perched --> Stowed: 近距离回收且入包成功
-```
-
-存档恢复在同一个区块实体上完成。停肩暂缓恢复重力并等待可用主人，之后按距离、维度和可用空间恢复附着。设备目录仅记录身份索引。网络频道版本为 `fusion-3`，投掷仍使用原生交互，复杂任务复用已有 `BirdRequest` 限频、序列号以及域内所有权检查。
-
-图集按存档路径或联机地址、玩家 UUID、维度分文件。每格为 4×4 方块的表面采样，额外记录发现来源及材质类型。玩家和机械鸟以限频射线打开图层。标记只来自实际加载且可见的实体。绘制和拾取共用 `HologramProjection`，缓存异步线程仅 I/O，损坏格式默认不覆盖。单点导航独立校验，多点路线继续使用基线巡逻协议。
-
-```mermaid
-flowchart TD
-    Sources["宿主原生实体、武器、瞄具、载具"] --> Ext["可选适配接口"]
-    Ext --> Rel["EntityRelations · 队伍或所有者"]
-    Ext --> Dyn["DynamicStructures · 世界碰撞范围"]
-    Ext --> Old["既有 TaCZ、卓越前线、YSM 和物理通道"]
-    Rel --> Signals["扫描、识别颜色、地图标记和锁定限制"]
-    Dyn --> Terrain["飞行碰撞与实时动态标记"]
-```
-
-## 第 34 阶段的地表与渲染
-
-```mermaid
-flowchart TD
-  A["客户端可见性采样"] --> B["16×16 分块图集"]
-  B --> C["ARMP v1 读入 / v2 顺序写盘"]
-  B --> D["不可变区块快照"]
-  D --> E["后台五级几何缓存"]
-  E --> F["投影视区、边界接缝及拾取"]
-  F --> G["地图顶点缓冲"]
-  H["帧耗时、摄像头负载、网格积压"] --> I["智能预算"]
-  I --> F
-  I --> J["已授权机械鸟摄像头"]
-  J --> G
-```
-
-原始图集的 `MapGrid` 以 Minecraft 区块边界组织，分别存历史样本和现代地表。几何修订只由可见表面变化触发，记录更新时间单独影响保存。工作线程的 `MapMeshes` 不持有世界、实体、区块或 GPU。客户端保留当前画面的顶点缓冲，以及用于射线拾取的地表四边形。摄像头的纹理和地图共用性能级别，各自拥有绘制和权限入口。
-
-```mermaid
-flowchart TD
-  A["投掷 / 自动起飞"] --> B["普通盘旋"]
-  B --> C["缩小半径 / 改变高度"]
-  C --> D["安全悬停"]
-  C --> B
-  D --> C
-  B --> E["跟随 / 巡航 / 返航"]
-  E --> F["肩部停靠或降落"]
-```
-
-飞行目标由服务端命令校验，碰撞体扫掠经已加载区块、原版形状和可选移动结构检查。Create 适配器仅在宿主存在时以公开反射接口获取变换及简化碰撞体。TaCZ、卓越前线、YSM、车万女仆各沿用其兼容入口。附加摄像头独立渲染原版世界和已安装实体，同一帧恢复主摄像头的投影、视口和目标引用。
-
-## v0.20.9 摄像头识别
-
-```mermaid
-flowchart TD
-  P["鸟摄像机投影"] --> V["视线与可见范围"]
-  V --> R["服务端关系校验"]
-  V --> T["按 UUID 缓存"]
-  R --> T
-  T --> S["扫描、警戒、确认"]
-  S --> F["全屏、窗口、地图画中画"]
-```
-
-地图的单方块探索记录继续异步生成五级 LOD 网格。画质预算现在计入识别计算和边框绘制耗时，地图与窗口各保留一个可复用的离屏缓冲。独立报告说明数据与实机覆盖范围。
+仓储快照与库存事务复用同一容器探测。快照响应保存当前授权视图，事务提交始终重新核对容器、角色与占用槽位。JEI 和 EMI 均走现有全息合成服务端请求。

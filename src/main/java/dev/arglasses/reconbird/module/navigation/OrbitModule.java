@@ -23,14 +23,31 @@ public final class OrbitModule implements BirdModule {
     private String dimension;
     private int retry;
     private int misses;
-    private boolean hold;
+    private boolean hold, personal, smart, trackingOwner;
+    private Vec3 ownerSample;
+    private Vec3 travel = Vec3.ZERO;
 
     @Override public String id() { return "orbit"; }
     public Mode mode() { return mode; }
     public boolean holding() { return hold; }
+    public boolean personal() { return personal; }
+    public boolean trackingOwner() { return smart && trackingOwner; }
+
+    public void startSmart(ReconBirdEntity bird, Vec3 location) {
+        start(bird, Mode.PLAYER, location);
+        personal = smart = true;
+    }
+
+    public void startAutonomousPatrol(ReconBirdEntity bird, Vec3 location) {
+        start(bird, Mode.FIXED, location);
+        personal = true;
+    }
 
     public void start(ReconBirdEntity bird, Mode next, Vec3 location) {
         mode = next;
+        personal = smart = trackingOwner = false;
+        travel = Vec3.ZERO;
+        ownerSample = null;
         center = location;
         dimension = bird.level().dimension().location().toString();
         retry = misses = clearanceBand = openChecks = idleChecks = 0;
@@ -42,6 +59,7 @@ public final class OrbitModule implements BirdModule {
     public void stop(ReconBirdEntity bird) {
         if (mode == Mode.OFF) return;
         mode = Mode.OFF;
+        personal = smart = trackingOwner = false;
         center = null;
         hold = false;
         bird.getBirdModules().require("navigation", NavigationModule.class).clearTarget();
@@ -66,15 +84,24 @@ public final class OrbitModule implements BirdModule {
         }
         // 飞行模块处理过渡；保留离手抛物线阶段，避免重新写入速度。
         if (flight.state() == FlightState.TAKING_OFF && flight.ticksInState() < 8) return;
-        if (mode==Mode.PLAYER && ReconFlightConfig.TRACK_OWNER.get()) {
+        var settings = bird.getBirdModules().require("autonomy", AutonomyModule.class).settings();
+        if (smart) {
+            Vec3 origin = owner.position();
+            Vec3 displacement = ownerSample == null ? Vec3.ZERO : origin.subtract(ownerSample).multiply(1, 0, 1);
+            ownerSample = origin;
+            if (displacement.lengthSqr() > 256) displacement = Vec3.ZERO;
+            travel = travel.lerp(displacement, .55);
+            trackingOwner = travel.horizontalDistanceSqr() > (trackingOwner ? .36 : 1.0);
+        }
+        if (mode==Mode.PLAYER && (smart || ReconFlightConfig.TRACK_OWNER.get())) {
             Vec3 origin=owner.position();
             // 主人快速移动时重置盘旋中心，机体仍由碰撞及速度控制逐步跟进。
             center=center==null || center.distanceToSqr(origin)>256?origin:center.lerp(origin,.35);
         }
         Vec3 radial = bird.position().subtract(center);
         double angle = radial.horizontalDistanceSqr() < .25 ? Math.toRadians(bird.getYRot()) : Math.atan2(radial.z, radial.x);
-        double height = center.y + ReconFlightConfig.HEIGHT.get();
-        double radius = ReconFlightConfig.RADIUS.get();
+        double height = center.y + (personal ? settings.height() : ReconFlightConfig.HEIGHT.get());
+        double radius = personal ? settings.radius() : ReconFlightConfig.RADIUS.get();
         double advance = ReconFlightConfig.CLOCKWISE.get() ? .48 : -.48;
         Vec3 position=bird.position();
         if (lastProgress!=null && lastProgress.distanceToSqr(position)<.26) idleChecks++;
@@ -87,7 +114,11 @@ public final class OrbitModule implements BirdModule {
             if (ReconFlightConfig.ADAPT_RADIUS.get()) clearanceBand=Math.min(clearanceBand+1,RADII.length-1);
         }
         Vec3 goal=null;
-        if (bird.getY()<height-2.5 && clearanceBand==0)
+        if (trackingOwner()) {
+            Vec3 trailing = center.subtract(travel.normalize().scale(settings.distance())).add(0, settings.height(), 0);
+            goal = clearGoal(bird, trailing, ReconFlightConfig.ADAPT_TERRAIN.get());
+        }
+        if (goal == null && bird.getY()<height-2.5 && clearanceBand==0)
             goal=clearGoal(bird,new Vec3(bird.getX(),Math.min(height,bird.getY()+6),bird.getZ()),false);
         int bands=ReconFlightConfig.ADAPT_RADIUS.get()?RADII.length:1;
         int found=Math.min(clearanceBand,bands-1);
@@ -125,7 +156,10 @@ public final class OrbitModule implements BirdModule {
         }
     }
 
-    public double speedFactor() { return .58+.42*RADII[clearanceBand]; }
+    public double speedFactor() {
+        if (trackingOwner() && clearanceBand == 0) return Math.min(1.12, .85 + .08 * travel.horizontalDistance());
+        return .58 + .42 * RADII[clearanceBand];
+    }
 
     private static Vec3 around(Vec3 center,double angle,double range,double height) {
         return new Vec3(center.x+Math.cos(angle)*range,height,center.z+Math.sin(angle)*range);
@@ -149,6 +183,8 @@ public final class OrbitModule implements BirdModule {
     @Override public void save(CompoundTag tag) {
         if (mode == Mode.OFF || center == null) return;
         tag.putString("Mode", mode.name());
+        tag.putBoolean("Smart", smart);
+        tag.putBoolean("Personal", personal);
         tag.putString("Dimension", dimension);
         tag.putDouble("X", center.x);
         tag.putDouble("Y", center.y);
@@ -163,6 +199,8 @@ public final class OrbitModule implements BirdModule {
                 || Math.abs(location.z) > 30_000_000 || Math.abs(location.y) > 4096) return;
         try {
             mode = Mode.valueOf(tag.getString("Mode"));
+            smart = mode == Mode.PLAYER && tag.getBoolean("Smart");
+            personal = smart || tag.getBoolean("Personal");
             center = location;
             dimension = tag.getString("Dimension");
         } catch (IllegalArgumentException ignored) {

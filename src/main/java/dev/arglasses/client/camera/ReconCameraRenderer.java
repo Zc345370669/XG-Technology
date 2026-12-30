@@ -29,6 +29,10 @@ import org.slf4j.LoggerFactory;
  */
 public final class ReconCameraRenderer {
     private static final BirdLens CAMERA = new BirdLens();
+    // 仅渲染线程同步使用，避免每次离屏提交重复分配相机矩阵。
+    private static final Matrix4f MAIN_PROJECTION = new Matrix4f(), MAIN_MODEL_VIEW = new Matrix4f();
+    private static final Matrix4f LENS_PROJECTION = new Matrix4f(), LENS_VIEW = new Matrix4f(), MARKER_PROJECTION = new Matrix4f();
+    private static final Quaternionf INVERSE_ROTATION = new Quaternionf();
     private static final PerformanceCoordinator BUDGET = new PerformanceCoordinator();
     private static final HeadDetection DETECTION = HeadDetection.SHARED;
     private static LevelRenderer renderer;
@@ -43,7 +47,8 @@ public final class ReconCameraRenderer {
     private static net.minecraft.world.entity.Entity loggedMount;
     private static boolean loggedPose;
 
-    public record Frame(UUID bird, int texture, int width, int height, List<HeadDetection.Marker> markers) {}
+    public record Frame(UUID bird, int texture, int width, int height, List<HeadDetection.Marker> markers,
+                        net.minecraft.core.BlockPos centerAim) {}
 
     private static final class BirdLens extends Camera {}
 
@@ -56,6 +61,10 @@ public final class ReconCameraRenderer {
         fields.arglasses$setDetached(false);
         fields.arglasses$setPartialTickTime(partial);
         var view = BirdLensRig.sample(bird, partial);
+        if(camera!=CAMERA){
+            view=BirdLensRig.fullscreen(bird,partial,view);
+            fields.arglasses$setDetached(BirdLensRig.detached(bird));
+        }
         fields.arglasses$rotation(view.yaw(), view.pitch(), view.roll());
         fields.arglasses$position(view.position());
     }
@@ -65,6 +74,7 @@ public final class ReconCameraRenderer {
     public static Camera captureCamera() { return capturing ? CAMERA : null; }
     public static boolean capturing() { return capturing; }
     public static Frame frame() { return frame; }
+    public static boolean hasResources() {return renderer!=null || target!=null;}
 
     public static boolean unsupported() {
         return Minecraft.useShaderTransparency() || ModList.get().isLoaded("iris") || ModList.get().isLoaded("oculus");
@@ -89,12 +99,24 @@ public final class ReconCameraRenderer {
         }
         var quality = FusionConfig.CAMERA_QUALITY.get();
         long start=System.nanoTime();
-        if (!BUDGET.frameDue(start,MapPerformance.cameraFps(quality.fps,mapOpen))) return;
+        int cadence=MapPerformance.cameraFps(quality.fps,mapOpen);
+        int fps=mc.getFps();
+        if(!mapOpen && fps>0 && fps<30 && !dev.arglasses.arsenal.client.ArsenalClient.missions().isEmpty())
+            cadence=Math.min(cadence,Math.clamp(fps/2,5,14));
+        if (!BUDGET.frameDue(start,cadence)) return;
+        float partial = delta.getGameTimeDeltaPartialTick(true);
+        position(CAMERA, mc.level, bird, partial);
+        Vec3 point = CAMERA.getPosition();
+        if (!level.getChunkSource().hasChunk(SectionPos.blockToSectionCoord(point.x),
+                SectionPos.blockToSectionCoord(point.z))) {
+            frame = null;
+            return;
+        }
         RenderTarget primary = mc.getMainRenderTarget();
         var game = mc.gameRenderer;
-        var oldProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
+        var oldProjection = MAIN_PROJECTION.set(RenderSystem.getProjectionMatrix());
         var sorting = RenderSystem.getVertexSorting();
-        var modelView = new Matrix4f(RenderSystem.getModelViewMatrix());
+        var modelView = MAIN_MODEL_VIEW.set(RenderSystem.getModelViewMatrix());
         float[] tint = RenderSystem.getShaderColor().clone();
         var originalHit = mc.hitResult;
         var originalCrosshair = mc.crosshairPickEntity;
@@ -111,8 +133,6 @@ public final class ReconCameraRenderer {
                         mc.renderBuffers());
                 renderer.setLevel(level);
             }
-            float partial = delta.getGameTimeDeltaPartialTick(true);
-            position(CAMERA, level, bird, partial);
             if (Boolean.getBoolean("arglasses.camera.debugPose")
                     && (!loggedPose || loggedMount != mc.player.getVehicle())) {
                 loggedPose = true;
@@ -123,15 +143,9 @@ public final class ReconCameraRenderer {
                         CAMERA.getPosition(), CAMERA.getYRot(), CAMERA.getXRot(), bird.getViewYRot(partial), bird.getViewXRot(partial),
                         main.getYRot(), loggedMount == null ? "none" : loggedMount.getType());
             }
-            Vec3 point = CAMERA.getPosition();
-            if (!level.getChunkSource().hasChunk(SectionPos.blockToSectionCoord(point.x),
-                    SectionPos.blockToSectionCoord(point.z))) {
-                frame = null;
-                return;
-            }
-            Matrix4f projection = new Matrix4f().perspective((float)Math.toRadians(BirdLensRig.verticalFov(width / (double)height)), width / (float)height,
+            Matrix4f projection = LENS_PROJECTION.identity().perspective((float)Math.toRadians(BirdLensRig.verticalFov(width / (double)height)), width / (float)height,
                     .05f, Math.max(128, mc.options.getEffectiveRenderDistance() * 64));
-            Matrix4f view = new Matrix4f().rotation(CAMERA.rotation().conjugate(new Quaternionf()));
+            Matrix4f view = LENS_VIEW.rotation(CAMERA.rotation().conjugate(INVERSE_ROTATION));
             renderer.prepareCullFrustum(point, view, projection);
             capturing = true;
             mc.hitResult = null;
@@ -152,8 +166,13 @@ public final class ReconCameraRenderer {
                 dumpFrame(mc);
             }
             var markers = DETECTION.project(CameraContext.BIRD_WINDOW, bird, CAMERA,
-                    new Matrix4f(projection).mul(view), partial, locked);
-            frame = new Frame(bird.getUUID(), target.getColorTextureId(), width, height, markers);
+                    MARKER_PROJECTION.set(projection).mul(view), partial, locked);
+            var eye=CAMERA.getPosition();
+            var aim=level.clip(new net.minecraft.world.level.ClipContext(eye,eye.add(new net.minecraft.world.phys.Vec3(
+                    CAMERA.getLookVector()).scale(dev.arglasses.arsenal.ArsenalConfig.BIRD_RANGE.get()-.5)),
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.ANY,bird));
+            frame = new Frame(bird.getUUID(), target.getColorTextureId(), width, height, markers,
+                    aim.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK?aim.getBlockPos():null);
         } catch (RuntimeException | LinkageError failure) {
             failed = true;
             frame = null;
@@ -169,7 +188,9 @@ public final class ReconCameraRenderer {
             RenderSystem.setShaderColor(tint[0], tint[1], tint[2], tint[3]);
             RenderSystem.depthMask(true);
             if (failed) releaseResources(mc);
-            MapPerformance.camera(start,System.nanoTime());
+            long end=System.nanoTime();
+            MapPerformance.camera(start,end);
+            BUDGET.account(start,end,MapPerformance.cameraShare(mapOpen));
         }
     }
 

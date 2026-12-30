@@ -66,13 +66,12 @@ public final class WeaponAndCameraChecks {
     private static void reserve() {
         var rounds = new AmmoMotion();
         rounds.observe(8, 30, false, false, 100);
-        check(rounds.reserveAlpha(100) == 0, "reserve hidden outside reload");
         rounds.observe(8, 30, true, false, 110);
-        check(rounds.reserveAlpha(120) == 1, "reserve shows during native reload");
+        check(rounds.frame(120, 460, 1).loaded() == 0, "reload start does not imply any added rounds");
         rounds.observe(30, 30, false, false, 130);
-        near(rounds.reserveAlpha(320), .5f, "reserve fades");
+        check(rounds.frame(130, 460, 1).loaded() == 1, "actual added rounds trigger loading feedback");
         rounds.reset();
-        check(rounds.reserveAlpha(321) == 0, "reserve cannot carry across held weapons");
+        check(rounds.frame(321, 460, 1).loaded() == 0, "loading feedback cannot carry across held weapons");
     }
 
     private static void placement() {

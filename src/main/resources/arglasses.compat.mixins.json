@@ -4,6 +4,7 @@
   "package": "dev.arglasses.compat.mixin",
   "plugin": "dev.arglasses.compat.mixin.OptionalHudMixins",
   "compatibilityLevel": "JAVA_21",
+  "mixins": ["TaczProjectionGuardMixin", "SuperbProjectionGuardMixin"],
   "client": [
     "HotbarMixin",
     "PlayerHealthMixin",
@@ -23,7 +24,7 @@
     "SuperbCockpitMixins$Aircraft",
     "SuperbReticleMixins$Hand",
     "SuperbReticleMixins$Mounted",
-    "TaczReticleMixin", "TaczKillMixin",
+    "TaczReticleMixin", "TaczKillMixin", "TaczGunHudMixin",
     "TaczProjectileSpawnMixin",
     "TaczOpticMixins$Sight",
     "TaczOpticMixins$Lens"

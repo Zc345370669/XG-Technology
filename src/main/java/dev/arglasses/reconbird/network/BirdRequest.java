@@ -35,7 +35,7 @@ public record BirdRequest(int entityId, UUID birdId, long sequence) {
     public ReconBirdEntity resolve(ServerPlayer player) {
         if (!BirdCommandService.online(player)
                 || !(player.level().getEntity(entityId) instanceof ReconBirdEntity bird)
-                || !bird.getUUID().equals(birdId) || !BirdCommandService.authorized(player, bird)) return null;
+                || !bird.getUUID().equals(birdId) || !BirdCommandService.controlAuthorized(player, bird)) return null;
         var connection = player.connection;
         if (connection == null) return null;
         Window window = REQUESTS.computeIfAbsent(connection, key -> new Window());

@@ -38,6 +38,19 @@ public record SpatialPlane(float x, float y, float a, float b, float c, float d,
 
     public SpatialPlane move(float dx, float dy) { return new SpatialPlane(x + dx, y + dy, a, b, c, d, u, v, normalX, normalY, normalW); }
 
+    /** 把以父平面坐标表示的立体子面接入同一齐次投影，旋转轴沿局部 Y。 */
+    public SpatialPlane localFace(float ox, float oz, float ax, float az) {
+        float w = 1 + u * ox + normalW * oz;
+        float sx = (a * ox + normalX * oz) / w, sy = (c * ox + normalY * oz) / w;
+        float horizontal = (u * ax + normalW * az) / w, vertical = v / w;
+        float depth = (-u * az + normalW * ax) / w;
+        return new SpatialPlane(x + sx, y + sy,
+                (a * ax + normalX * az) / w - sx * horizontal, b / w - sx * vertical,
+                (c * ax + normalY * az) / w - sy * horizontal, d / w - sy * vertical,
+                horizontal, vertical, (-a * az + normalX * ax) / w - sx * depth,
+                (-c * az + normalY * ax) / w - sy * depth, depth);
+    }
+
     /** 以投影后的前后八角为边界；保持比例，也保留原局部坐标供反投影使用。 */
     public SpatialPlane fit(float halfWidth, float halfHeight, float depth, float width, float height,
                             float inset, org.joml.Vector2f scratch) {

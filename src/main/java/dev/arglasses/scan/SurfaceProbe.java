@@ -17,6 +17,9 @@ final class SurfaceProbe implements TerrainFront.Volume {
     private static final double EPS=1e-5;
     private final Map<Long,Integer> masks=new HashMap<>();
     private final ClientLevel level;
+    final java.util.Set<Long> submerged=new java.util.HashSet<>();
+    // Visual-only water patches encountered by the existing, authorized collision traversal.
+    final java.util.ArrayList<Vec3> water=new java.util.ArrayList<>();
 
     SurfaceProbe(ClientLevel level) { this.level=level; }
 
@@ -50,7 +53,14 @@ final class SurfaceProbe implements TerrainFront.Volume {
 
     private int sample(BlockPos pos) {
         if(!level.hasChunkAt(pos)) return -1;
-        var shape=level.getBlockState(pos).getCollisionShape(level,pos,CollisionContext.empty());
+        var state=level.getBlockState(pos);
+        var shape=state.getCollisionShape(level,pos,CollisionContext.empty());
+        var fluid=state.getFluidState();
+        if(submerged.size()<16384&&fluid.is(net.minecraft.tags.FluidTags.WATER))submerged.add(pos.asLong());
+        if(water.size()<1536&&shape.isEmpty()&&fluid.is(net.minecraft.tags.FluidTags.WATER)
+                &&level.hasChunkAt(pos.above())&&level.getFluidState(pos.above()).isEmpty()){
+            water.add(new Vec3(pos.getX()+.5,pos.getY()+fluid.getHeight(level,pos)+.012,pos.getZ()+.5));
+        }
         if(shape.isEmpty()) return 0;
         int mask=0;
         for(var box:shape.toAabbs()) for(int bit=0;bit<8;bit++) {

@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "active=false": {
+      "model": "arglasses:block/sandbox"
+    },
+    "active=true": {
+      "model": "arglasses:block/sandbox_on"
+    }
+  }
+}

@@ -34,7 +34,8 @@ final class MountedAim {
     private static Vec3 lastTargetPosition;
     private static SuperbVehicleAdapter.MountedShot shot;
     private static Vec3 borePoint, previousBore, leadPoint, previousLead;
-    private static Vec3 impact, impactBore;
+    private static Vec3 impact;
+    private static RealtimeIntercept.Launch impactLaunch;
     private static double impactTicks;
     private static long impactTick = Long.MIN_VALUE;
     private static RealtimeIntercept.Solution solution;
@@ -48,6 +49,7 @@ final class MountedAim {
     /** 仅在真实载具炮口数据有效时接管弹道辅助层；不接管宿主准心。 */
     static boolean ownsBallisticOverlay(Minecraft mc) {
         return mc != null && mc.player != null && mc.level != null
+                && !dev.arglasses.reconbird.client.BirdCameraView.hasBirdCamera(mc)
                 && mount != null && mc.player.getVehicle() == mount && mount.isAlive() && !mount.isRemoved()
                 && shot != null && shot.launch() != null && shot.launch().valid();
     }
@@ -66,7 +68,8 @@ final class MountedAim {
     }
 
     static void tick(Minecraft mc,Entity vehicle,VehicleReading data){
-        if(vehicle==null || data==null || mc.level==null || mc.player==null || data.role()==VehicleReading.Role.PASSENGER){
+        if(vehicle==null || data==null || mc.level==null || mc.player==null || data.role()==VehicleReading.Role.PASSENGER
+                || dev.arglasses.reconbird.client.BirdCameraView.hasBirdCamera(mc)){
             reset();
             return;
         }
@@ -91,7 +94,7 @@ final class MountedAim {
         if(changed){
             borePoint=previousBore=leadPoint=previousLead=null;
             solution=null;
-            impact=impactBore=null;
+            impact=null; impactLaunch=null;
             impactTick=Long.MIN_VALUE;
             target=null;
             lastTargetPosition=null;
@@ -136,7 +139,7 @@ final class MountedAim {
             lastVelocity = Vec3.ZERO;
         }
         var motion = observed != null ? observed : localMotion(target);
-        var next = dev.arglasses.physics.BallisticPredictor.intercept(launch, motion).orElse(null);
+        var next = motion==null ? null : dev.arglasses.physics.BallisticPredictor.intercept(launch, motion).orElse(null);
         if(next!=null && pathClear(mc,vehicle,launch,next)) {
             previousLead=leadPoint;
             leadPoint=launch.origin().add(next.direction().scale(launch.origin().distanceTo(next.intercept())));
@@ -153,10 +156,17 @@ final class MountedAim {
     private static RealtimeIntercept.Motion localMotion(Entity target) {
         Vec3 p=target.getBoundingBox().getCenter();
         Vec3 v=target.getDeltaMovement();
-        if(lastTargetPosition!=null){
+        if (lastTargetPosition!=null) {
             Vec3 moved=p.subtract(lastTargetPosition);
-            if(moved.lengthSqr()>.0001 && moved.lengthSqr()<100) v=moved;
+            // 位置跳变时等到下一次可靠采样，不把传送或更换追踪对象当成加速。
+            if (!dev.arglasses.ballistic.Ballistics.finite(moved) || moved.lengthSqr()>=100) {
+                lastTargetPosition=p;
+                lastVelocity=Vec3.ZERO;
+                return null;
+            }
+            if (moved.lengthSqr()>.0001) v=moved;
         }
+        if (!dev.arglasses.ballistic.Ballistics.finite(v)) return null;
         Vec3 change=lastTargetPosition==null?Vec3.ZERO:v.subtract(lastVelocity);
         if(change.lengthSqr()>.09) change=change.normalize().scale(.3);
         lastVelocity=v;
@@ -167,13 +177,15 @@ final class MountedAim {
     private static void updateImpact(Minecraft mc, Entity vehicle, RealtimeIntercept.Launch launch, long tick) {
         if (!ClientEvents.allows(dev.arglasses.projection.ProjectionSettings.Feature.BALLISTIC)
                 || !ClientEvents.componentVisible(LayoutSettings.Element.BALLISTIC)) {
-            impact = impactBore = null;
+            impact = null;
+            impactLaunch = null;
             return;
         }
         Vec3 direction = launch.bore().normalize();
-        if (tick - impactTick == 1 && impactBore != null && impactBore.dot(direction) > .9998) return;
+        // 只有静止炮口与完全相同的弹道参数才可跨刻复用。
+        if (tick - impactTick == 1 && launch.equals(impactLaunch)) return;
         impact = null;
-        impactBore = direction;
+        impactLaunch = launch;
         impactTick = tick;
         Vec3 point = launch.origin();
         Vec3 velocity = direction.scale(launch.flight().speed()).add(launch.inherited());
@@ -370,6 +382,6 @@ final class MountedAim {
         mount=target=null;shot=null; solution=null;lastTargetPosition=null;
         lastVelocity=Vec3.ZERO;borePoint=previousBore=leadPoint=previousLead=null;matrixReady=false;
         analysis=false;analysisPath=java.util.List.of();
-        impact=impactBore=null;impactTick=Long.MIN_VALUE;
+        impact=null; impactLaunch=null;impactTick=Long.MIN_VALUE;
     }
 }

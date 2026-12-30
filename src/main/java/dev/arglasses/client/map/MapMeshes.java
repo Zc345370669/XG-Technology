@@ -22,7 +22,7 @@ public final class MapMeshes {
                 thread.setDaemon(true);
                 return thread;
             });
-    private record Pending(long revision, CompletableFuture<Chunk> done) {}
+    private record Pending(CompletableFuture<Chunk> done,Runnable task) {}
     private final MapGrid grid;
     private final LinkedHashMap<Long,Chunk> cache = new LinkedHashMap<>(32,.75f,true);
     private final LinkedHashMap<Long,Pending> pending = new LinkedHashMap<>();
@@ -63,15 +63,17 @@ public final class MapMeshes {
         if (submissions<=0 || pending.size()>=36 || pending.containsKey(key) || WORK.getQueue().remainingCapacity()==0)
             return previous;
         var snapshot=grid.chunk(cx,cz);
+        if(snapshot==null) return previous;
         submissions--;
         var result=new CompletableFuture<Chunk>();
+        Runnable task=() -> {
+            if (result.isCancelled()) return;
+            try { result.complete(build(cx,cz,snapshot)); }
+            catch (RuntimeException failure) { result.completeExceptionally(failure); }
+        };
         try {
-            WORK.execute(() -> {
-                if (result.isCancelled()) return;
-                try { result.complete(build(cx,cz,snapshot)); }
-                catch (RuntimeException failure) { result.completeExceptionally(failure); }
-            });
-            pending.put(key,new Pending(revision,result));
+            WORK.execute(task);
+            pending.put(key,new Pending(result,task));
         } catch (java.util.concurrent.RejectedExecutionException pendingLimit) {
             return previous;
         }
@@ -82,9 +84,18 @@ public final class MapMeshes {
     public int backlog() { return pending.size(); }
     public int cached() { return cache.size(); }
     public long sequence() { return sequence; }
-    public void clear() {
-        for (var work:pending.values()) work.done().cancel(false);
+    /** 关闭地图时停止排队工作，保留已生成的区块。再次打开时立即显示缓存。 */
+    public void suspend() {
+        for (var work:pending.values()) {
+            work.done().cancel(false);
+            WORK.remove(work.task());
+        }
         pending.clear();
+        cycle=0;
+    }
+
+    public void clear() {
+        suspend();
         cache.clear();
         sequence++;
     }

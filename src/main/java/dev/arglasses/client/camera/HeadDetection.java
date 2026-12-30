@@ -71,7 +71,7 @@ public final class HeadDetection {
         var eye=camera.getPosition();
         var direction=new Vec3(camera.getLookVector());
         long tick=world.getGameTime();
-        int range=IdentificationConfig.RANGE.get(),budget=IdentificationConfig.MAX.get();
+        int range=range(mc.player),budget=IdentificationConfig.MAX.get();
         if (state.sampled==Long.MIN_VALUE || tick<state.sampled || tick-state.sampled>=(MapPerformance.stage()>=5?5:3)
                 || direction.dot(state.direction)<.91)
             sample(bird,state,tick,begin,eye,direction,range);
@@ -121,7 +121,7 @@ public final class HeadDetection {
         state.sampled=tick;
         state.direction=direction;
         var order=new ArrayList<Ranked>();
-        for (var entity:world.getEntitiesOfClass(LivingEntity.class,bird.getBoundingBox().inflate(range+1))) {
+        for (var entity:ReconContacts.nearby(Minecraft.getInstance(), bird, range + 1)) {
             if (!valid(bird,entity)) continue;
             var delta=entity.getEyePosition().subtract(eye);
             double distance=delta.length();
@@ -219,7 +219,7 @@ public final class HeadDetection {
         var timing=timing();
         for (var m:markers) {
             if (!(mc.level.getEntity(m.entityId) instanceof LivingEntity entity) || !entity.isAlive()
-                    || !entity.getUUID().equals(m.identity) || m.distance>IdentificationConfig.RANGE.get()) continue;
+                    || !entity.getUUID().equals(m.identity) || m.distance>range(mc.player)) continue;
             if (m.x0<view.u0() || m.x1>view.u1() || m.y0<view.v0() || m.y1>view.v1()) continue;
             int left=view.mapX(m.x0),right=view.mapX(m.x1),top=view.mapY(m.y0),bottom=view.mapY(m.y1);
             int minimum=IdentificationConfig.MIN.get().intValue(),maximum=IdentificationConfig.MAX_SIZE.get().intValue();
@@ -318,6 +318,10 @@ public final class HeadDetection {
             int yLine=top+(int)Math.round(look.scan*(bottom-top-1));
             g.fill(left+stroke,yLine,right-stroke,yLine+1,(alpha/3)<<24|look.rgb);
         }
+    }
+
+    private static int range(net.minecraft.world.entity.player.Player player) {
+        return Math.min(64,IdentificationConfig.RANGE.get()+(int)dev.arglasses.core.smart.PlayerTech.bonus(player,dev.arglasses.core.smart.PlayerTech.Module.IDENTIFICATION));
     }
 
     public void clear() { views.clear(); world=null; }

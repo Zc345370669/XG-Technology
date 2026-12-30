@@ -60,9 +60,10 @@ public final class WeaponPanelChecks {
 
         var options = new WeaponPanelOptions();
         var data = new Properties();
+        data.setProperty("weapon.field.reserve", "false");
         options.load(data);
-        require(options.fields.contains(WeaponPanelOptions.Field.AMMO) && options.fields.contains(WeaponPanelOptions.Field.RESERVE),
-                "旧配置默认显示两项弹药");
+        require(options.fields.contains(WeaponPanelOptions.Field.AMMO),
+                "废弃的横向备弹开关不影响新版整体弹药可见性");
         options.edgeColor = 0x27aacc;
         options.aim = WeaponPanelOptions.Aim.HOST;
         options.fields.remove(WeaponPanelOptions.Field.ICON);

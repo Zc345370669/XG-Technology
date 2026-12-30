@@ -7,7 +7,7 @@ import dev.arglasses.projection.ProjectionSettings.Feature;
 import dev.arglasses.projection.SpatialMotion;
 import dev.arglasses.storage.BackpackMenu;
 import dev.arglasses.storage.BackpackWatch;
-import dev.arglasses.storage.StorageCapacity;
+
 import dev.arglasses.ui.backpack.BackpackCanvas;
 import dev.arglasses.ui.backpack.BackpackSession;
 import dev.arglasses.ui.backpack.BackpackSession.Mode;
@@ -34,12 +34,15 @@ import org.lwjgl.glfw.GLFW;
  */
 public final class SpaceBackpack {
     private static final BackpackSession INPUT = new BackpackSession();
+    private static final ProjectedIngredients INGREDIENT_WINDOW = new ProjectedIngredients();
     private static final SpatialMotion MOTION = new SpatialMotion();
     private static ClientLevel world;
     private static LocalPlayer actor;
     private static BackpackCanvas preview;
     private static SimpleContainer mirror;
     private static int token;
+    private static boolean expandedPreview;
+    private static BackpackMenu interactingMenu;
     private static boolean altHeld;
     private static long requestedAt, lastFrame;
     private static float openness, lastYaw, lastPitch;
@@ -47,13 +50,14 @@ public final class SpaceBackpack {
     private SpaceBackpack() {}
 
     public static boolean eligible(Minecraft mc) {
-        return mc.player != null && mc.player.isAlive() && !mc.player.isSpectator() && !mc.player.isCreative()
+        return mc.player != null && mc.player.isAlive() && !mc.player.isSpectator()
                 && mc.getCameraEntity() == mc.player && Equipment.kind(Equipment.worn(mc.player)) != null
                 && !Compatibility.phoneActive(mc);
     }
 
     static boolean third(Minecraft mc) { return !mc.options.getCameraType().isFirstPerson(); }
     static boolean active() { return INPUT.mode() != Mode.CLOSED; }
+    static boolean observing() { return INPUT.mode() == Mode.OBSERVING; }
     static boolean altPressed() {
         if (altHeld) return false;
         altHeld = true;
@@ -66,14 +70,22 @@ public final class SpaceBackpack {
     static void opening(Minecraft mc, ScreenEvent.Opening event) {
         var next = event.getNewScreen();
         if (next instanceof BackpackScreen serverMenu) {
-            if (eligible(mc) && mc.isWindowActive() && mc.screen == null && INPUT.menuArrived()) return;
+            if (eligible(mc) && mc.isWindowActive()) {
+                var incoming = serverMenu.getMenu();
+                boolean continuing = INPUT.mode() == Mode.INTERACTING && mc.player.containerMenu == incoming
+                        && (incoming == interactingMenu || mc.screen == null && incoming.unlockAnimation());
+                if (continuing || mc.screen == null && INPUT.menuArrived()) {
+                    interactingMenu = incoming;
+                    return;
+                }
+            }
             // 抵达过晚的菜单从未交给用户。按实际容器 ID 退回，保留其它正在使用的界面。
             event.setCanceled(true);
             if (mc.player != null && mc.player.containerMenu == serverMenu.getMenu()) {
                 mc.player.connection.send(new ServerboundContainerClosePacket(serverMenu.getMenu().containerId));
                 mc.player.containerMenu = mc.player.inventoryMenu;
             }
-        } else if (next != null && next.getClass() == InventoryScreen.class && mc.screen == null
+        } else if ((next instanceof InventoryScreen || next instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen) && mc.screen == null
                 && interceptInventory(mc)) {
             event.setCanceled(true);
             toggle(mc);
@@ -88,6 +100,8 @@ public final class SpaceBackpack {
                 && ClientEvents.allows(Feature.INVENTORY);
     }
 
+    static ProjectedIngredients ingredientWindow() { return INGREDIENT_WINDOW; }
+
     static void toggle(Minecraft mc) {
         long now = Util.getMillis();
         INPUT.advance(now, ClientEvents.projection().bagAnimation);
@@ -95,13 +109,23 @@ public final class SpaceBackpack {
             unsubscribe(mc);
             return;
         }
+        INGREDIENT_WINDOW.newSession();
         if (preview == null || world != mc.level || actor != mc.player) {
             world = mc.level;
             actor = mc.player;
-            createPreview(actor);
+            createPreview(actor,0,false);
         }
         token = token == Integer.MAX_VALUE ? 1 : token + 1;
         PacketDistributor.sendToServer(Requests.Action.observe(token, true));
+    }
+
+    static void requestCraft(Minecraft mc) {
+        if (!eligible(mc) || mc.screen != null || !mc.isWindowActive()) return;
+        if (!active()) toggle(mc);
+        if (INPUT.alt()) {
+            requestedAt = Util.getMillis();
+            PacketDistributor.sendToServer(Requests.Action.backpack());
+        }
     }
 
     static void requestInteraction(Minecraft mc) {
@@ -113,6 +137,7 @@ public final class SpaceBackpack {
     }
 
     static void menuClose(Minecraft mc, boolean toObservation) {
+        interactingMenu = null;
         if (toObservation && INPUT.mode() == Mode.INTERACTING) {
             INPUT.alt();
         } else {
@@ -134,18 +159,26 @@ public final class SpaceBackpack {
             if (active()) unsubscribe(mc);
             if (mc.screen instanceof BackpackScreen bag) bag.onClose();
             INPUT.stop();
+            interactingMenu = null;
             openness = 0;
             world = mc.level;
             actor = mc.player;
             preview = null;
+            INGREDIENT_WINDOW.hide();
             mirror = null;
             MOTION.reset(0);
             lastFrame = 0;
         } else if (INPUT.mode() == Mode.REQUESTING && Util.getMillis() - requestedAt > 1800) {
             INPUT.alt();
-        } else if (INPUT.mode() == Mode.INTERACTING && !(mc.screen instanceof BackpackScreen)) {
+        } else if (INPUT.mode() == Mode.INTERACTING && !(mc.screen instanceof BackpackScreen) && !recipeOverlay(mc)) {
             menuClose(mc, false);
         }
+    }
+
+    private static boolean recipeOverlay(Minecraft mc) {
+        if (mc.screen == null || interactingMenu == null || mc.player.containerMenu != interactingMenu) return false;
+        String screen = mc.screen.getClass().getName();
+        return screen.startsWith("mezz.jei.") || screen.startsWith("dev.emi.emi.");
     }
 
     static void frame(Minecraft mc, long time) {
@@ -154,6 +187,7 @@ public final class SpaceBackpack {
         openness = INPUT.advance(time, config.bagAnimation);
         if (openness == 0 && !active()) {
             preview = null;
+            INGREDIENT_WINDOW.hide();
             mirror = null;
             MOTION.reset(0);
             lastFrame = 0;
@@ -183,15 +217,23 @@ public final class SpaceBackpack {
                 MOTION.x * gain + pose.x(), MOTION.y * gain + pose.y(), MOTION.slide * gain + pose.depth());
     }
 
-    private static void createPreview(LocalPlayer player) {
-        int extra = StorageCapacity.BACKPACK_EXTRA;
+    private static void createPreview(LocalPlayer player,int extra,boolean expanded) {
         mirror = new SimpleContainer(extra + 1);
-        var slots = new ArrayList<Slot>(BackpackMenu.VANILLA_SLOTS + extra + 1);
+        expandedPreview = expanded;
+        var slots = new ArrayList<Slot>(BackpackMenu.VANILLA_SLOTS + extra + 1 + (expanded ? 5 : 0));
         slots.addAll(player.inventoryMenu.slots);
         for (int i = 0; i <= extra; i++) {
             var slot = new Slot(mirror, i, 0, 0);
             slot.index = slots.size();
             slots.add(slot);
+        }
+        if (expanded) {
+            var empty = new SimpleContainer(5);
+            for (int i = 0; i < 5; i++) {
+                var slot = new Slot(empty, i, 0, 0);
+                slot.index = slots.size();
+                slots.add(slot);
+            }
         }
         preview = new BackpackCanvas(slots, BackpackMenu.VANILLA_SLOTS + extra, extra);
     }
@@ -199,17 +241,19 @@ public final class SpaceBackpack {
     public static void receive(BackpackWatch.Snapshot data) {
         var mc = Minecraft.getInstance();
         if (!active() || mirror == null || data.token() != token || mc.level != world || mc.player != actor) return;
+        if (mirror.getContainerSize() != data.items().length + 1 || expandedPreview != data.expanded())
+            createPreview(actor, data.items().length, data.expanded());
         for (int i = 0; i < data.items().length; i++) mirror.setItem(i, data.items()[i]);
     }
 
     static void draw(GuiGraphics g, Minecraft mc) {
         if (preview == null || openness <= 0 || mc.screen != null || !eligible(mc) || mc.options.hideGui
                 || world != mc.level || actor != mc.player) return;
-        if (mirror.getItem(StorageCapacity.BACKPACK_EXTRA) != Equipment.worn(mc.player))
-            mirror.setItem(StorageCapacity.BACKPACK_EXTRA, Equipment.worn(mc.player));
+        int glasses=mirror.getContainerSize()-1;
+        if(mirror.getItem(glasses)!=Equipment.worn(mc.player)) mirror.setItem(glasses,Equipment.worn(mc.player));
         var config = ClientEvents.projection();
         var frame = presentation(mc, false);
-        preview.update(ClientEvents.backpackLayout(frame.third()), g.guiWidth(), g.guiHeight(), mc, Util.getMillis(),
+        preview.update(ClientEvents.backpackLayout(frame.third()), INGREDIENT_WINDOW.canvasWidth(g.guiWidth()), g.guiHeight(), mc, Util.getMillis(),
                 config.hotbarSpeed, frame);
         preview.draw(g, mc, (graphics, slot) -> {
             var stack = slot.getItem();
@@ -217,6 +261,7 @@ public final class SpaceBackpack {
             graphics.renderItem(stack, slot.x, slot.y, slot.index);
             graphics.renderItemDecorations(mc.font, stack, slot.x, slot.y);
         }, null, null, null, null, false, config.slotBudget());
+        INGREDIENT_WINDOW.observe(g,mc,preview,frame);
         if (active() && openness > .65f)
             g.drawString(mc.font, Component.translatable("screen.arglasses.observe"), 6, g.guiHeight() - 10, 0xaba6e9fa, false);
     }

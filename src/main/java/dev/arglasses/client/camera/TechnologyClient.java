@@ -37,6 +37,8 @@ public final class TechnologyClient {
                     .bounds(x,y+25,224,20).build());
             addRenderableWidget(Button.builder(IdentificationScreen.text("all"),b -> minecraft.setScreen(new ConfigurationScreen(mod,this)))
                     .bounds(x,y+50,224,20).build());
+            addRenderableWidget(Button.builder(Component.translatable("smart.arglasses.settings"),b -> minecraft.setScreen(dev.arglasses.ui.SmartScreens.settings(this)))
+                    .bounds(x,y+75,224,20).build());
             addRenderableWidget(Button.builder(Component.translatable("gui.done"),b -> onClose()).bounds(x,height-25,224,20).build());
         }
 

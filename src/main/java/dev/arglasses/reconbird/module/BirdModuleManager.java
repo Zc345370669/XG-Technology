@@ -91,7 +91,16 @@ public final class BirdModuleManager {
     }
 
     public Collection<BirdModule> all() { return java.util.Collections.unmodifiableCollection(modules.values()); }
-    public void serverTick() { for (BirdModule module : modules.values()) module.serverTick(owner); }
+    private static final java.util.Set<String> AUTONOMOUS_FLIGHT = java.util.Set.of(
+            "navigation", "owner_follow", "patrol_return", "owner_recall", "orbit", "autonomy");
+
+    /** 暂停产生航向的模块，飞行安全、电量和侦察继续处理。 */
+    public void serverTick() {
+        boolean manual = dev.arglasses.reconbird.module.control.RemoteFlightController.active(owner);
+        for (BirdModule module : modules.values()) {
+            if (!manual || !AUTONOMOUS_FLIGHT.contains(module.id())) module.serverTick(owner);
+        }
+    }
     public void save(CompoundTag root) {
         for (String key : unloadedData.getAllKeys()) {
             var tag = unloadedData.get(key);

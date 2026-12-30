@@ -3,7 +3,7 @@ loaderVersion="[4,)"
 license="ARGlasses Noncommercial Source-Available License 1.0 (META-INF/LICENSE.txt)"
 [[mods]]
 modId="arglasses"
-version="0.20.9-fusion-alpha"
+version="0.22.1-survey-alpha"
 displayName="XG Technology"
 logoFile="assets/arglasses/icon.png"
 description="Wearable holographic interfaces and mechanical reconnaissance."
@@ -37,3 +37,6 @@ config="arglasses.reconbird.mixins.json"
 config="arglasses.capture.mixins.json"
 [[mixins]]
 config="arglasses.recipe.mixins.json"
+
+[[mixins]]
+config="arglasses.storage.mixins.json"

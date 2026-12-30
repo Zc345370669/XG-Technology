@@ -131,9 +131,23 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void keys(RegisterKeyMappingsEvent event) {
+        dev.arglasses.scan.PulseNetwork.bindClient(reply -> Targets.receive(reply, Minecraft.getInstance(), projection()));
         dev.arglasses.network.Requests.bindClient(dev.arglasses.combat.CombatDisplay::receive,
-                SpaceBackpack::receive, UpgradeConsole::receive, EquipmentSlots::receive);
+                SpaceBackpack::receive, ClientEvents::legacyUpgradeReport, EquipmentSlots::receive);
+        dev.arglasses.core.smart.PlayerTech.bindClient(TechTerminal::receive);
+        MapPrivacyScreen.bind();
+        dev.arglasses.storage.Favorites.bindClient(BackpackScreen::receiveFavorites);
+        dev.arglasses.craft.HoloCraftNetwork.bindClient(BackpackScreen::receiveCraft);
+        dev.arglasses.warehouse.WarehouseNetwork.bindClient(
+                dev.arglasses.warehouse.client.WarehousePanel::dispatch);
         HologramInput.register(event);
+    }
+
+    /** 保留旧服务端回执与物品迁移。现代升级统一由 TP 控制台处理。 */
+    private static void legacyUpgradeReport(dev.arglasses.network.Requests.UpgradeReport report) {
+        var player = Minecraft.getInstance().player;
+        if (player != null) player.displayClientMessage(
+                Component.translatable("module.arglasses.result." + report.status(), report.value(), report.xp()), true);
     }
 
     @SubscribeEvent
@@ -157,7 +171,11 @@ public final class ClientEvents {
         HologramInput.scanKey(Minecraft.getInstance(),event.getKey(),event.getScanCode(),event.getAction(),false);
         if (!SpaceBackpack.altKey(event.getKey())) return;
         if (event.getAction() == org.lwjgl.glfw.GLFW.GLFW_RELEASE) SpaceBackpack.altReleased();
-        else if (event.getAction() == org.lwjgl.glfw.GLFW.GLFW_PRESS) SpaceBackpack.requestInteraction(Minecraft.getInstance());
+        else if (event.getAction() == org.lwjgl.glfw.GLFW.GLFW_PRESS) {
+            var mc=Minecraft.getInstance();
+            if (SpaceBackpack.active()) SpaceBackpack.requestInteraction(mc);
+            else dev.arglasses.client.camera.ReconWindow.openPointer(mc);
+        }
     }
 
     @SubscribeEvent
@@ -185,6 +203,7 @@ public final class ClientEvents {
     private static boolean visorPaused;
     public static void toggleVisor() { visorPaused = !visorPaused; }
     public static boolean visorPaused() { return visorPaused; }
+    public static net.minecraft.core.BlockPos destination(){return DISPLAY.waypoint();}
     public static void selectMapWaypoint(net.minecraft.core.BlockPos point) { DISPLAY.setWaypoint(point); }
 
     public static boolean visible() {
@@ -286,6 +305,13 @@ public final class ClientEvents {
 
     private static Path path() { return FMLPaths.CONFIGDIR.get().resolve("arglasses-layout.properties"); }
 
+    /** 用户确认后重置一二人称布局。主题、设备和仓储配置独立保留。 */
+    public static void resetWindowLayouts() {
+        var initial=LayoutSettings.preset(Preset.EXPLORATION);
+        save(initial);
+        saveBackpack(initial,true);
+    }
+
     public static boolean save(Layout updated) {
         try {
             LayoutSettings.save(path(), updated);
@@ -301,11 +327,18 @@ public final class ClientEvents {
     }
 
     @SubscribeEvent
+    public static void endSession(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event){
+        dev.arglasses.core.smart.PlayerTech.clearClient();
+        dev.arglasses.combat.CombatDisplay.clear();
+    }
+
+    @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         SpaceBackpack.tick(mc);
         boolean active = visible();
         boolean changedWorld = previousLevel != mc.level || previousPlayer != mc.player;
+        Calibration.tick(mc,changedWorld);
         previousLevel = mc.level;
         previousPlayer = mc.player;
         boolean phone = Compatibility.phoneActive(mc);
@@ -325,6 +358,7 @@ public final class ClientEvents {
         }
         if (changedWorld || wasScanning && !scanning) {
             Targets.clear();
+            dev.arglasses.client.camera.ReconContacts.clear();
             ModelHalo.release();
             TargetPanels.clear();
             EffectPanel.reset();
@@ -332,13 +366,16 @@ public final class ClientEvents {
             dev.arglasses.hologram.WeaponImpulseTracker.reset();
             TaczAmmoHud.reset();
             MountedReadout.clear();
+            dev.arglasses.vehicle.VehicleAdapters.clearClient();
             dev.arglasses.ballistic.VanillaTrajectory.clear();
             HologramInput.cancelScan();
         }
         wasScanning = scanning;
         if (changedWorld || !active) {
             if (changedWorld || wasVisible) {
+                var savedNavigation=changedWorld?null:DISPLAY.waypoint();
                 DISPLAY.reset();
+                DISPLAY.setWaypoint(savedNavigation);
                 lastAmmo = null;
                 dev.arglasses.hologram.WeaponImpulseTracker.reset();
                 LAST_WARNINGS.clear();
@@ -361,6 +398,9 @@ public final class ClientEvents {
             dev.arglasses.combat.CombatDisplay.tick(mc);
         }
         VehicleHud.tick(mc, worldDisplay);
+        long smartStarted=dev.arglasses.core.scheduler.MapPerformance.profiling()?System.nanoTime():0;
+        SmartCore.tick(mc);
+        dev.arglasses.core.scheduler.MapPerformance.smart(smartStarted);
         WeaponEffectsHud.tick(mc, active && !phone && !mc.isPaused());
         HologramInput.scanFrame(mc);
         HologramInput.tick(mc, gameplay);
@@ -427,8 +467,7 @@ public final class ClientEvents {
                 var owner = mc.player.getMainHandItem();
                 var element = WeaponVehicleHudTakeoverManager.Element.AMMO_COUNT;
                 var source = WeaponVehicleHudTakeoverManager.Source.SUPERB_HAND_AMMO;
-                if (TAKEOVER.replace(element, source, g, owner, () -> VehicleHud.drawHand(g, mc))
-                        && TAKEOVER.consume(element, source, g, owner)) event.setCanceled(true);
+                if (TAKEOVER.replaceNow(element, source, g, owner, () -> VehicleHud.drawHand(g, mc))) event.setCanceled(true);
             }
             return;
         }
@@ -451,8 +490,7 @@ public final class ClientEvents {
                 var owner = mc.player.getMainHandItem();
                 var element = WeaponVehicleHudTakeoverManager.Element.AMMO_COUNT;
                 var source = WeaponVehicleHudTakeoverManager.Source.TACZ_INFORMATION;
-                if (TAKEOVER.replace(element, source, g, owner, () -> TaczAmmoHud.renderReplacement(g, mc, false))
-                        && TAKEOVER.consume(element, source, g, owner)) event.setCanceled(true);
+                if (TAKEOVER.replaceNow(element, source, g, owner, () -> TaczAmmoHud.renderReplacement(g, mc))) event.setCanceled(true);
             }
             return;
         }
@@ -522,6 +560,11 @@ public final class ClientEvents {
         REQUESTED.clear();
     }
 
+    public static dev.arglasses.display.SpatialAvoidance.Decision avoidExternal(String id,GuiGraphics g,
+            HudSpace.Rectangle bounds,boolean high) {
+        return SPACE.external(id,g,bounds,projection(),high);
+    }
+
     private static void hotbar(GuiGraphics g, Minecraft mc, LayoutSettings.Transform style) {
         HologramRenderer.screen(g, new Panel(g.guiWidth() / 2f, g.guiHeight(), 0, 0, 0, 0, 1), () -> {
             var hotbar = style;
@@ -552,6 +595,7 @@ public final class ClientEvents {
     public static void overlays(RenderGuiEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         GuiGraphics g = event.getGuiGraphics();
+        Calibration.draw(g,mc);
         if (mainHudFrame(mc) && mc.screen == null && OpticHud.focused(mc)) {
             if (!mc.options.hideGui) OpticHud.focus(g, mc, () -> {
                 var settings = layout();
@@ -606,8 +650,7 @@ public final class ClientEvents {
         boolean tracked = updateScanCard(mc);
         measure(g, mc);
         request(HudModule.SCANNER, scanInfo(), tracked);
-        boolean navigation = Upgrades.level(mc.player, UpgradeModule.NAVIGATION) > 0;
-        request(HudModule.NAVIGATION, navigation, DISPLAY.waypoint() != null);
+        request(HudModule.NAVIGATION, allows(Feature.NAVIGATION), DISPLAY.waypoint() != null);
         // 弓弩装弹维持旧组件；任何 TaCZ 回退只交回已验证的宿主面板。
         boolean arrows = ammo != null && !ammo.gun() && projection().takeover.enabled(dev.arglasses.vehicle.TakeoverSettings.Toggle.VANILLA);
         if (!arrows) lastAmmo = null;
@@ -632,6 +675,14 @@ public final class ClientEvents {
             var style = settings.get(element);
             g.pose().pushPose();
             try {
+                float unfolding=Calibration.deploy(element.ordinal());
+                if(unfolding<.01f)continue;
+                if(unfolding<1){
+                    float cx=g.guiWidth()*.5f,cy=g.guiHeight()*.5f;
+                    g.pose().translate(cx,cy,0);
+                    g.pose().scale(.62f+.38f*unfolding,unfolding,1);
+                    g.pose().translate(-cx,-cy,0);
+                }
                 g.pose().translate(0, 0, z);
                 OpticHud.ordinary(g, mc, () -> SPACE.draw(g, module, () -> {
                     switch (element) {
@@ -657,6 +708,7 @@ public final class ClientEvents {
             z += 160;
         }
         SpaceBackpack.draw(g, mc);
+        SmartCore.draw(g,mc);
     }
 
     private static boolean contextual(HudModule module, boolean live) {
@@ -784,13 +836,18 @@ public final class ClientEvents {
                 || x < 9 || y < 9 || x > g.guiWidth()-9 || y > g.guiHeight()-9) return false;
         var element = WeaponVehicleHudTakeoverManager.Element.CROSSHAIR;
         var source = WeaponVehicleHudTakeoverManager.Source.TACZ_HIP_RETICLE;
-        return TAKEOVER.replace(element, source, g, owner, () -> dev.arglasses.display.WeaponPanelPolicy.commit(() -> {
+        return TAKEOVER.replaceNow(element, source, g, owner, () -> dev.arglasses.display.WeaponPanelPolicy.commit(() -> {
             HudReadouts.reticle(g, style, x, y);
             return true;
-        })) && TAKEOVER.consume(element, source, g, owner);
+        }));
     }
 
     /** 已核对的 TaCZ 射击事件只驱动表现。 */
+    /** 仅在当前帧完成实际替代后告知已验证的 TaCZ 原生绘制点。 */
+    public static boolean replacedTaczHud(GuiGraphics g, boolean ammunition) {
+        return ammunition ? TaczAmmoHud.replacedNumbers(g) : TaczAmmoHud.replacedStatus(g);
+    }
+
     public static void taczShotFeedback() { TaczAmmoHud.fire(); }
 
     /** 只有宿主报告的实际命中才绘制标记。瞄具图层和非玩家摄像视角走宿主流程。 */
@@ -969,7 +1026,7 @@ public final class ClientEvents {
                 (elevation.visible() || settings.get(Element.DROP_DISTANCE).visible()) && allows(Feature.ARTILLERY));
         if (!visible() || OpticHud.focused(mc)) return;
         var aimTarget = Targets.aim();
-        if (projection().spatialAvoidance) SPACE.captureTarget(event, aimTarget == null ? null : aimTarget.entity);
+        if (config.spatialAvoidance && dev.arglasses.core.smart.SmartSettings.AVOID.get()) SPACE.captureTarget(event, aimTarget == null ? null : aimTarget.entity);
         else SPACE.resetTarget();
         boolean bars = allows(Feature.MOB_BARS) && settings.get(Element.MOB_BARS).visible();
         dev.arglasses.combat.CombatDisplay.drawWorld(event, settings.get(Element.DAMAGE), bars ? settings.get(Element.MOB_BARS) : null);

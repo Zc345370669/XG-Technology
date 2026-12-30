@@ -55,6 +55,7 @@ public final class ReconBirdRenderer extends MobRenderer<ReconBirdEntity, ReconB
     static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(dev.arglasses.ARGlasses.ID, "textures/entity/ar_recon_bird.png");
     public ReconBirdRenderer(EntityRendererProvider.Context context) {
         super(context, new ReconBirdModel(context.bakeLayer(ReconBirdModel.LAYER)), 0.3F);
+        addLayer(new AvianPlating(this));
     }
     @Override public ResourceLocation getTextureLocation(ReconBirdEntity bird) { return TEXTURE; }
 }

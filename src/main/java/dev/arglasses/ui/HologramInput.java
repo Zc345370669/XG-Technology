@@ -13,14 +13,15 @@ import org.lwjgl.glfw.GLFW;
 
 final class HologramInput {
     private enum Action {
-        EDITOR("editor", GLFW.GLFW_KEY_H), BACKPACK("backpack", GLFW.GLFW_KEY_B),
-        MODULES("upgrades", GLFW.GLFW_KEY_J), PULSE("pulse", GLFW.GLFW_KEY_G), LOCK("lock", GLFW.GLFW_KEY_V),
-        DETAILS("details", GLFW.GLFW_KEY_K), WAYPOINT("waypoint", GLFW.GLFW_KEY_N), ANALYSIS("mounted_analysis", GLFW.GLFW_KEY_UNKNOWN);
+        EDITOR("editor"), BACKPACK("backpack"),
+        MODULES("upgrades"), MAP("map", GLFW.GLFW_KEY_F8), PULSE("pulse", GLFW.GLFW_KEY_V), LOCK("lock"),
+        DETAILS("details"), WAYPOINT("waypoint"), ANALYSIS("mounted_analysis");
 
         final KeyMapping key;
-        Action(String key, int code) {
+        Action(String key) { this(key, GLFW.GLFW_KEY_UNKNOWN); }
+        Action(String key, int defaultKey) {
             this.key = new KeyMapping("key.arglasses." + key, KeyConflictContext.IN_GAME,
-                    InputConstants.Type.KEYSYM, code, "key.categories.arglasses");
+                    InputConstants.Type.KEYSYM, defaultKey, "key.categories.arglasses");
         }
     }
 
@@ -82,7 +83,13 @@ final class HologramInput {
             } else if (gameplay && mc.screen == null) {
                 switch (action) {
                     case EDITOR -> mc.setScreen(new LayoutEditor(ClientEvents.layout()));
-                    case MODULES -> mc.setScreen(new UpgradeConsole());
+                    case MODULES -> mc.setScreen(new TechTerminal());
+                    case MAP -> {
+                        if (mc.player != null && dev.arglasses.equipment.Equipment.kind(
+                                dev.arglasses.equipment.Equipment.worn(mc.player)) != null)
+                            mc.setScreen(new dev.arglasses.reconbird.client.HologramMapScreen(
+                                    dev.arglasses.reconbird.client.HologramMapScreen.Command.OPEN));
+                    }
                     case DETAILS -> ClientEvents.display().toggleDetails();
                     case WAYPOINT -> {
                         if (ClientEvents.allows(Feature.NAVIGATION)) ClientEvents.display().markWaypoint(mc);

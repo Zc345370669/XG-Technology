@@ -1,6 +1,8 @@
 package dev.arglasses.display;
 
 import com.mojang.logging.LogUtils;
+import dev.arglasses.client.TickReadouts;
+import dev.arglasses.compat.OptionalHosts;
 import dev.arglasses.compat.firearm.FirearmAdapter;
 import dev.arglasses.compat.firearm.TaczProjectileSamples;
 import java.lang.reflect.Method;
@@ -12,7 +14,6 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ChargedProjectiles;
-import net.neoforged.fml.ModList;
 
 /** 只读武器数据。TaCZ 1.2.0 使用公开 IGun 接口，弹药显示不改变射击或弹道状态。 */
 public final class WeaponReadout {
@@ -62,11 +63,10 @@ public final class WeaponReadout {
 
     public static void clearClient() {
         TaczProjectileSamples.clear();
-        Tacz.opticPlayer=null;
-        Tacz.opticView=null;
-        Tacz.opticTick=Integer.MIN_VALUE;
-        Tacz.reticlePlayer = null;
-        Tacz.reticleStack = ItemStack.EMPTY;
+        Tacz.ACTORS.clear();
+        Tacz.WEAPONS.clear();
+        Tacz.AMMUNITION.clear();
+        TaczPanelSource.reset();
     }
 
     public static String taczStatus() {
@@ -84,14 +84,24 @@ public final class WeaponReadout {
         return total;
     }
 
+    record TaczWeapon(Object gun, ResourceLocation id, Object data, boolean inventoryFeed, float zoom) {}
+    record TaczActor(Object operator, Object reload, String phase, boolean reloading, boolean aiming, boolean localAim) {}
+
+    static TaczWeapon taczWeapon(LocalPlayer player, ItemStack stack) { return Tacz.weapon(player, stack); }
+    static TaczActor taczActor(LocalPlayer player) { return Tacz.actor(player); }
+
+    /** 弹丸或开火回调可以传入快照栈；这里只核对 ID，不将其写入当前武器读数。 */
+    static ResourceLocation taczId(ItemStack stack) {
+        return Tacz.id(stack);
+    }
+
     private static final class Tacz {
         private static final Method GUN, COUNT, CHAMBER, INVENTORY, ID, INDEX, DATA, BOLT;
         private static boolean failed, unavailableReported;
         private record State(Method operator,Method aiming,Method reload,Method state,Method reloading,
                              Method mode,Method zoom,Method cooldown) {}
         private static State stateApi() {
-            var mod=ModList.get().getModContainerById("tacz");
-            if(mod.isEmpty() || !mod.get().getModInfo().getVersion().toString().equals("1.2.0"))return null;
+            if (!OptionalHosts.tacz()) return null;
             try {
                 var api=Class.forName("com.tacz.guns.api.item.IGun",false,WeaponReadout.class.getClassLoader());
                 var operator=Class.forName("com.tacz.guns.api.entity.IGunOperator",false,api.getClassLoader());
@@ -106,31 +116,40 @@ public final class WeaponReadout {
         private static final State STATE=stateApi();
         private record Counts(Method capacity, Method reserve) {}
         private static final Counts COUNTS=countsApi();
-        private static LocalPlayer opticPlayer;
-        private static int opticTick=Integer.MIN_VALUE;
-        private static Optic opticView;
-        private static LocalPlayer reticlePlayer;
-        private static ItemStack reticleStack = ItemStack.EMPTY;
-        private static int reticleTick = Integer.MIN_VALUE;
-        private static Reticle reticleState = Reticle.UNAVAILABLE;
+        private static final TickReadouts<TaczActor> ACTORS = new TickReadouts<>();
+        private static final TickReadouts<TaczWeapon> WEAPONS = new TickReadouts<>();
+        private static final TickReadouts<Ammo> AMMUNITION = new TickReadouts<>();
+
+        private static TaczActor actor(LocalPlayer player) {
+            if (player == null || STATE == null) return null;
+            return ACTORS.read(player.level(), player, player.tickCount, player, () -> readActor(player));
+        }
+
+        private static TaczActor readActor(LocalPlayer player) {
+            try {
+                var operator = STATE.operator.invoke(null, player);
+                boolean aiming = (boolean) STATE.aiming.invoke(operator);
+                var reload = STATE.reload.invoke(operator);
+                var phase = reload == null ? null : STATE.state.invoke(reload);
+                boolean reloading = phase != null && (boolean) STATE.reloading.invoke(phase);
+                boolean localAim;
+                try { localAim = LocalAim.active(player); }
+                catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) { localAim = false; }
+                return new TaczActor(operator, reload, phase instanceof Enum<?> state ? state.name() : null,
+                        reloading, aiming, localAim);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return null;
+            }
+        }
 
         private static Reticle reticle(LocalPlayer player) {
-            if (STATE == null || GUN == null) return Reticle.UNAVAILABLE;
-            var stack = player.getMainHandItem();
-            if (player == reticlePlayer && stack == reticleStack && player.tickCount == reticleTick) return reticleState;
-            reticlePlayer = player;
-            reticleStack = stack;
-            reticleTick = player.tickCount;
-            reticleState = Reticle.UNAVAILABLE;
-            try {
-                if (GUN.invoke(null, stack) == null) return reticleState;
-                var operator = STATE.operator.invoke(null, player);
-                var reload = STATE.reload.invoke(operator);
-                if ((boolean) STATE.aiming.invoke(operator) || LocalAim.active(player)) reticleState = Reticle.ADS;
-                else if (reload != null) reticleState = (boolean) STATE.reloading.invoke(STATE.state.invoke(reload))
-                        ? Reticle.RELOAD : Reticle.HIP;
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
-            return reticleState;
+            if (player == null || STATE == null || weapon(player, player.getMainHandItem()) == null)
+                return Reticle.UNAVAILABLE;
+            var actor = actor(player);
+            if (actor == null) return Reticle.UNAVAILABLE;
+            if (actor.aiming() || actor.localAim()) return Reticle.ADS;
+            if (actor.phase() == null) return Reticle.UNAVAILABLE;
+            return actor.reloading() ? Reticle.RELOAD : Reticle.HIP;
         }
 
         private record LocalAim(Method convert, Method aiming, Method progress) {
@@ -156,49 +175,55 @@ public final class WeaponReadout {
         }
 
         private static Counts countsApi() {
-            if (STATE==null) return null;
+            if (!OptionalHosts.tacz()) return null;
+            return new Counts(counter(false),counter(true));
+        }
+
+        /** 备用池与弹匣容量由不同接口提供，缺少一个时保留另一个读数。 */
+        private static Method counter(boolean reserve) {
+            var loader=WeaponReadout.class.getClassLoader();
             try {
-                var loader=WeaponReadout.class.getClassLoader();
-                var gun=Class.forName("com.tacz.guns.api.item.IGun",false,loader);
+                if (reserve) {
+                    var gun=Class.forName("com.tacz.guns.api.item.IGun",false,loader);
+                    return Class.forName("com.tacz.guns.client.gameplay.ClientAmmoCount",false,loader)
+                            .getMethod("getCached",LocalPlayer.class,ItemStack.class,gun);
+                }
                 var data=Class.forName("com.tacz.guns.resource.pojo.data.gun.GunData",false,loader);
-                var attachments=Class.forName("com.tacz.guns.util.AttachmentDataUtils",false,loader);
-                var ammo=Class.forName("com.tacz.guns.client.gameplay.ClientAmmoCount",false,loader);
-                return new Counts(attachments.getMethod("getAmmoCountWithAttachment",ItemStack.class,data),
-                        ammo.getMethod("getCached",LocalPlayer.class,ItemStack.class,gun));
-            } catch (ReflectiveOperationException | LinkageError unavailable) { return null; }
+                return Class.forName("com.tacz.guns.util.AttachmentDataUtils",false,loader)
+                        .getMethod("getAmmoCountWithAttachment",ItemStack.class,data);
+            } catch (ReflectiveOperationException | LinkageError error) {
+                LogUtils.getLogger().warn("TaCZ {} unavailable",reserve ? "reserve" : "capacity",error);
+                return null;
+            }
+        }
+        private static int counterValue(Method method,Object... args) {
+            if (method==null) return -1;
+            try { return (int)method.invoke(null,args); }
+            catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) { return -1; }
         }
 
         private static Optic optic(LocalPlayer player) {
-            if (player==null || STATE==null || GUN==null) return null;
-            if (player==opticPlayer && opticTick==player.tickCount) return opticView;
-            opticPlayer=player;
-            opticTick=player.tickCount;
-            opticView=null;
-            try {
-                var stack=player.getMainHandItem();
-                var gun=GUN.invoke(null,stack);
-                if (gun==null || !(boolean)STATE.aiming.invoke(STATE.operator.invoke(null,player))) return null;
-                float zoom=(float)STATE.zoom.invoke(gun,stack);
-                if (Float.isFinite(zoom) && zoom>0) opticView=new Optic(zoom);
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
-            return opticView;
+            if (player == null) return null;
+            var gun = weapon(player, player.getMainHandItem());
+            if (gun == null) return null;
+            var actor = actor(player);
+            if (actor == null || !actor.aiming()) return null;
+            float zoom = gun.zoom();
+            return Float.isFinite(zoom) && zoom > 0 ? new Optic(zoom) : null;
         }
 
         private static NativeAmmo nativeAmmo(LocalPlayer player, ItemStack stack,Object gun,Object data,
                                               ResourceLocation weapon, boolean inventoryFeed) {
             if (COUNTS==null) return null;
-            try {
-                // 直供枪械使用库存池，原厂枪包可以完全不声明弹匣容量。
-                int cap=inventoryFeed ? 0 : (int)COUNTS.capacity.invoke(null,stack,data);
-                int reserve=(int)COUNTS.reserve.invoke(null,player,stack,gun);
-                if (inventoryFeed ? reserve<0 : cap<=0) return null;
-                return new NativeAmmo(weapon,cap,reserve);
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) { return null; }
+            int cap=inventoryFeed ? 0 : counterValue(COUNTS.capacity,stack,data);
+            int reserve=counterValue(COUNTS.reserve,player,stack,gun);
+            if (inventoryFeed ? reserve<0 : cap<=0 && reserve<0) return null;
+            return new NativeAmmo(weapon,cap,reserve);
         }
 
         static {
             Method gun = null, count = null, chamber = null, inventory = null, id = null, index = null, data = null, bolt = null;
-            if (ModList.get().isLoaded("tacz")) {
+            if (OptionalHosts.installed("tacz")) {
                 try {
                     var api = Class.forName("com.tacz.guns.api.item.IGun", false, WeaponReadout.class.getClassLoader());
                     gun = api.getMethod("getIGunOrNull", ItemStack.class);
@@ -219,52 +244,86 @@ public final class WeaponReadout {
             ID = id; INDEX = index; DATA = data; BOLT = bolt;
         }
 
-        private static Ammo readState(LocalPlayer player,ItemStack stack,Object gun,int count,boolean loaded,NativeAmmo counters) {
-            if(STATE!=null)try {
-                var operator=STATE.operator.invoke(null,player);
-                var fire=STATE.mode.invoke(gun,stack);
-                String mode=fire instanceof Enum<?> value?value.name():null;
-                boolean aimed=(boolean)STATE.aiming.invoke(operator);
-                var reload=STATE.reload.invoke(operator);
-                boolean reloading=reload!=null&&(boolean)STATE.reloading.invoke(STATE.state.invoke(reload));
-                float zoom=(float)STATE.zoom.invoke(gun,stack);
-                return new Ammo(count,loaded,true,mode,reloading,aimed,Float.isFinite(zoom)&&zoom>0?zoom:1,
-                        (long)STATE.cooldown.invoke(operator)>0,counters);
-            } catch(ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
-            return new Ammo(count,loaded,true);
+        private static ResourceLocation id(ItemStack stack) {
+            if (GUN == null || ID == null || stack.isEmpty()) return null;
+            try {
+                var gun = GUN.invoke(null, stack);
+                return gun != null && ID.invoke(gun, stack) instanceof ResourceLocation key ? key : null;
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) { return null; }
+        }
+
+        private static TaczWeapon weapon(LocalPlayer player, ItemStack stack) {
+            if (player == null || GUN == null || ID == null || stack.isEmpty()) return null;
+            return WEAPONS.read(player.level(), player, player.tickCount, stack, () -> readWeapon(stack));
+        }
+
+        private static TaczWeapon readWeapon(ItemStack stack) {
+            try {
+                var gun = GUN.invoke(null, stack);
+                if (gun == null) return null;
+                var id = ID.invoke(gun, stack);
+                if (!(id instanceof ResourceLocation key)) return null;
+                var index = INDEX == null ? Optional.empty() : (Optional<?>) INDEX.invoke(null, id);
+                Object data = DATA == null || index.isEmpty() ? null : DATA.invoke(index.get());
+                boolean feed = INVENTORY != null && (boolean) INVENTORY.invoke(gun, stack);
+                float zoom = -1;
+                if (STATE != null) {
+                    try { zoom = (float) STATE.zoom.invoke(gun, stack); }
+                    catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                        // 某个枪包没有可验证的倍率时继续提供基础武器数据。
+                    }
+                }
+                return new TaczWeapon(gun, key, data, feed, zoom);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return null;
+            }
+        }
+
+        private static Ammo readState(LocalPlayer player, ItemStack stack, TaczWeapon weapon,
+                                      int count, boolean loaded, NativeAmmo counters) {
+            var actor = actor(player);
+            if (actor != null) try {
+                var fire = STATE.mode.invoke(weapon.gun(), stack);
+                String mode = fire instanceof Enum<?> value ? value.name() : null;
+                float zoom = weapon.zoom();
+                return new Ammo(count, loaded, true, mode, actor.reloading(), actor.aiming(),
+                        Float.isFinite(zoom) && zoom > 0 ? zoom : 1,
+                        (long) STATE.cooldown.invoke(actor.operator()) > 0, counters);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                // 原版回退只显示已经验证的数量。
+            }
+            return new Ammo(count, loaded, true, null, false, false, 1, false, counters);
         }
 
         private static Ammo read(LocalPlayer player, ItemStack stack) {
-            if (GUN == null || COUNT == null || CHAMBER == null || INVENTORY == null || ID == null
-                    || INDEX == null || DATA == null || BOLT == null || failed || stack.isEmpty()) return null;
+            if (player == null || COUNT == null || CHAMBER == null || INVENTORY == null || BOLT == null
+                    || failed || stack.isEmpty()) return null;
+            return AMMUNITION.read(player.level(), player, player.tickCount, stack, () -> readAmmo(player, stack));
+        }
+
+        private static Ammo readAmmo(LocalPlayer player, ItemStack stack) {
+            var weapon = weapon(player, stack);
+            if (weapon == null || weapon.data() == null) return null;
             try {
-                Object gun = GUN.invoke(null, stack);
-                if (gun == null) return null;
-                Object id = ID.invoke(gun, stack);
-                if (!(id instanceof ResourceLocation weapon)) return null;
-                var index = (Optional<?>)INDEX.invoke(null, id);
-                if (index.isEmpty()) return null;
-                Object data=DATA.invoke(index.get());
-                Object bolt = BOLT.invoke(data);
+                Object bolt = BOLT.invoke(weapon.data());
                 if (!(bolt instanceof Enum<?> kind)) return null;
-                boolean chambered = !kind.name().equals("OPEN_BOLT") && (boolean)CHAMBER.invoke(gun, stack);
-                int count = (int)COUNT.invoke(gun, stack);
-                boolean inventoryFeed = (boolean)INVENTORY.invoke(gun, stack);
-                var counters = nativeAmmo(player, stack, gun, data, weapon, inventoryFeed);
-                if (inventoryFeed) {
+                boolean chambered = !kind.name().equals("OPEN_BOLT") && (boolean) CHAMBER.invoke(weapon.gun(), stack);
+                int count = (int) COUNT.invoke(weapon.gun(), stack);
+                var counters = nativeAmmo(player, stack, weapon.gun(), weapon.data(), weapon.id(), weapon.inventoryFeed());
+                if (weapon.inventoryFeed()) {
                     if (counters == null) return null;
                     count = counters.reserve() + (chambered ? 1 : 0);
                 }
-                return count<0?null:readState(player,stack,gun,count,chambered,counters);
+                return count < 0 ? null : readState(player, stack, weapon, count, chambered, counters);
             } catch (java.lang.reflect.InvocationTargetException modData) {
                 if (!unavailableReported) {
                     unavailableReported = true;
                     LogUtils.getLogger().debug("ARGlasses: TaCZ 暂未提供当前枪械的弹药数据", modData);
                 }
                 return null;
-            } catch (ReflectiveOperationException | LinkageError e) {
+            } catch (ReflectiveOperationException | LinkageError unavailable) {
                 failed = true;
-                LogUtils.getLogger().warn("ARGlasses: TaCZ ammo display suspended", e);
+                LogUtils.getLogger().warn("ARGlasses: TaCZ ammo display suspended", unavailable);
                 return null;
             }
         }

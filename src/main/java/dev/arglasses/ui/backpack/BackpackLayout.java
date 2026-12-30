@@ -54,6 +54,10 @@ public final class BackpackLayout {
             return new Point(at.x(), at.y());
         }
 
+        Placement offsetY(int dy) {
+            return new Placement(module, style, x, y + dy, scale, width, height, plane.move(0,dy));
+        }
+
         public boolean contains(Point p) { return p.x >= 0 && p.x < width && p.y >= 0 && p.y < height; }
     }
 

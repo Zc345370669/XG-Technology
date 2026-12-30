@@ -63,7 +63,7 @@ public final class ReconCaptureHooks {
             var client = Minecraft.getInstance();
             if (!BirdCameraView.hasBirdCamera(client) || !(camera.getEntity() instanceof ReconBirdEntity)) return;
             var window = client.getWindow();
-            callback.setReturnValue(BirdLensRig.verticalFov(window.getWidth() / (double)Math.max(1, window.getHeight())));
+            callback.setReturnValue(BirdLensRig.fullscreenFov(client,window.getWidth() / (double)Math.max(1, window.getHeight())));
         }
 
         @Inject(method = "bobHurt", at = @At("HEAD"), cancellable = true)

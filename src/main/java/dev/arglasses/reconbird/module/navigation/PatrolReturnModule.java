@@ -36,6 +36,7 @@ public final class PatrolReturnModule implements BirdModule {
     private int index;
     private int cooldown;
     private int waiting;
+    private boolean repeat = true;
     // Temporary server-side bypass; never persisted as a user waypoint.
     private Vec3 detour;
     private int detourFailures;
@@ -65,6 +66,13 @@ public final class PatrolReturnModule implements BirdModule {
     public boolean recovering() { return (mode == Mode.PATROL || mode == Mode.RETURNING)
             && (detour != null || obstacleBackoff > 0 || recoveryAttempts != 0); }
 
+    /** 暂停前后的参考位置可能不同，保留任务索引和等待进度，重新计算局部路线。 */
+    public void restartPlanning() {
+        detour = null;
+        cooldown = 0;
+        progress.reset();
+    }
+
     /** 记录当前位置为返航点；应在部署成功后由可信服务端逻辑调用。 */
     public boolean setHome(ReconBirdEntity bird) {
         if (bird.level().isClientSide()) return false;
@@ -75,11 +83,17 @@ public final class PatrolReturnModule implements BirdModule {
 
     /** 原子替换巡逻航点：先验证全部数据，失败时不改变旧任务。 */
     public boolean startPatrol(ReconBirdEntity bird, List<Vec3> route) {
+        return startPatrol(bird, route, true);
+    }
+
+    /** 一次性航线和循环巡逻共享同一组航点、持久化及避障逻辑。 */
+    public boolean startPatrol(ReconBirdEntity bird, List<Vec3> route, boolean repeat) {
         if (bird.level().isClientSide() || route == null || route.isEmpty() || route.size() > MAX_POINTS) return false;
         for (Vec3 point : route) if (!valid(bird, point)) return false;
         cancelOwnerTasks(bird);
         points.clear();
         points.addAll(route);
+        this.repeat = repeat;
         routeRevision++;
         patrolDimension = bird.level().dimension().location().toString();
         index = 0;
@@ -217,11 +231,20 @@ public final class PatrolReturnModule implements BirdModule {
         if (detour != null && NavigationModule.reached(bird, detour, ARRIVAL_SQUARED)) detour = null;
         if (detour == null && NavigationModule.reached(bird, destination, ARRIVAL_SQUARED)) {
             bird.getBirdModules().require("navigation", NavigationModule.class).clearTarget();
-            if (mode == Mode.RETURNING) { mode = Mode.IDLE; return; }
+            if (mode == Mode.RETURNING) {
+                mode = Mode.IDLE;
+                bird.getBirdModules().require("autonomy", AutonomyModule.class).returned();
+                return;
+            }
             if (waiting < WAIT_TICKS) { waiting += REFRESH_TICKS; return; }
             waiting = 0;
             recoveryAttempts = 0;
             progress.reset();
+            if (!repeat && index == points.size() - 1) {
+                mode = Mode.IDLE;
+                bird.getBirdModules().require("autonomy", AutonomyModule.class).routeCompleted();
+                return;
+            }
             index = (index + 1) % points.size();
             destination = points.get(index);
             detourFailures = 0;
@@ -269,6 +292,8 @@ public final class PatrolReturnModule implements BirdModule {
     @Override public void save(CompoundTag tag) {
         tag.putString("Mode", mode.name());
         tag.putInt("Index", index);
+        tag.putBoolean("Repeat", repeat);
+        tag.putInt("Waiting", waiting);
         if (home != null) tag.put("Home", vecTag(home));
         if (homeDimension != null) tag.putString("HomeDimension", homeDimension);
         if (patrolDimension != null) tag.putString("PatrolDimension", patrolDimension);
@@ -300,7 +325,8 @@ public final class PatrolReturnModule implements BirdModule {
         waitingForOwner = false;
         index = points.isEmpty() ? 0 : Math.floorMod(tag.getInt("Index"), points.size());
         cooldown = 0;
-        waiting = 0;
+        repeat = !tag.contains("Repeat") || tag.getBoolean("Repeat");
+        waiting = Math.clamp(tag.getInt("Waiting"), 0, WAIT_TICKS);
         detour = null;
         detourFailures = 0;
         obstacleBackoff = 0;

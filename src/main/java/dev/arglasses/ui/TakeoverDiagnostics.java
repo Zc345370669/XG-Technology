@@ -38,6 +38,8 @@ final class TakeoverDiagnostics extends ConsoleScreen {
     private final Screen parent;
     private final Snapshot snapshot;
     private int first;
+    private final String taczVersion = net.neoforged.fml.ModList.get().getModContainerById("tacz")
+            .map(host -> host.getModInfo().getVersion().toString()).orElse("—");
 
     TakeoverDiagnostics(Screen parent, Snapshot snapshot) {
         super("takeover.arglasses.diagnostics");
@@ -72,7 +74,7 @@ final class TakeoverDiagnostics extends ConsoleScreen {
         super.render(g, mx, my, partial);
         var ctx = snapshot.context();
         int w = panelWidth - 14;
-        fittedText(g, Component.translatable("takeover.arglasses.frame"), 7, 20, w, MUTED);
+        fittedText(g, Component.translatable("takeover.arglasses.frame").append(" · TaCZ " + taczVersion + " · " + WeaponReadout.taczStatus() + " · AR " + (minecraft.player != null && dev.arglasses.equipment.Equipment.kind(dev.arglasses.equipment.Equipment.worn(minecraft.player)) != null ? "✓" : "—")), 7, 20, w, MUTED);
         fittedText(g, Component.translatable("takeover.arglasses.hand", ctx.weaponSource(), ctx.weapon()), 7, 31, w, TEXT);
         fittedText(g, Component.translatable("takeover.arglasses.vehicle", ctx.vehicleSource(), ctx.vehicle(), ctx.seat(), ctx.mountedWeapon()), 7, 42, w, TEXT);
         var all = Element.values();

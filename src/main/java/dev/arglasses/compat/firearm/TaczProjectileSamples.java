@@ -1,5 +1,6 @@
 package dev.arglasses.compat.firearm;
 
+import dev.arglasses.compat.OptionalHosts;
 import dev.arglasses.display.TaczPanelSource;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -10,7 +11,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.fml.ModList;
 import org.slf4j.LoggerFactory;
 
 /** 绑定 TaCZ 1.2.0 同步弹射物字段。读取的数值已经由宿主应用配件、脚本和配置。 */
@@ -30,8 +30,7 @@ public final class TaczProjectileSamples {
     private static class OptionalHost {
         private static final Access API = bind();
         private static Access bind() {
-            var mod = ModList.get().getModContainerById("tacz");
-            if (mod.isEmpty() || !"1.2.0".equals(mod.get().getModInfo().getVersion().toString())) return null;
+            if (!OptionalHosts.tacz()) return null;
             try {
                 Class<?> type = Class.forName("com.tacz.guns.entity.EntityKineticBullet", false,
                         TaczProjectileSamples.class.getClassLoader());

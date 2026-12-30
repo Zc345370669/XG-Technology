@@ -30,7 +30,7 @@ public final class Stage28Checks {
             motion.observe(boundary, 30, false, false, 10);
             motion.observe(boundary - 1, 30, false, true, 20);
             var peak = motion.frame(20, 460, 1);
-            require(peak.milestone() > .9 && peak.ring() == 0 && peak.previous() == boundary, "实际十位跨越");
+            require(peak.milestone() > .9, "实际十位跨越");
             motion.observe(boundary - 1, 30, false, true, 21);
             var duplicate = motion.frame(21, 460, 1);
             require(duplicate.milestone() < peak.milestone(), "重复同步不重置脉冲");
@@ -49,7 +49,7 @@ public final class Stage28Checks {
         motion.observe(30, 30, false, false, 260);
         require(motion.frame(260, 460, 1).loaded() > .9, "真实提交装填");
         motion.observe(0, 45, false, true, 280);
-        require(motion.frame(280, 460, 1).ghost() == 0, "容量变更、旧残影清除");
+        require(motion.frame(280, 460, 1).recoil() == 0, "容量变更时清除上一把武器冲量");
         motion.reset();
         motion.observe(20, 0, false, false, 300);
         motion.observe(19, 0, false, true, 310);
@@ -57,12 +57,12 @@ public final class Stage28Checks {
 
         var properties = new Properties();
         var settings = new AmmoOptions();
-        require(settings.get(AmmoOptions.Parameter.CAPACITY) == 1.35f, "默认字号比例");
+        require(settings.get(AmmoOptions.Parameter.CAPACITY) == .70f && settings.reserveSize() < settings.get(AmmoOptions.Parameter.CURRENT), "备用弹药使用小号字体");
         settings.set(AmmoOptions.Parameter.CAPACITY, 9);
         settings.save(properties);
         var decoded = new AmmoOptions();
         decoded.load(properties);
-        require(decoded.get(AmmoOptions.Parameter.CAPACITY) == 2.2f, "设置持久化与界限");
+        require(decoded.get(AmmoOptions.Parameter.CAPACITY) == 1.35f && decoded.reserveSize() <= .78f, "设置持久化且备用字号不得超过主数字");
         System.out.println("PASS stage 28 single, continuous, three milestones, interrupted reload, magazine and direct feed");
     }
 

@@ -2,8 +2,10 @@ package dev.arglasses.ui;
 
 import com.mojang.math.Axis;
 import dev.arglasses.display.AmmoActivity;
+import dev.arglasses.display.Ammunition;
 import dev.arglasses.display.AmmoMotion;
 import dev.arglasses.display.AmmoOptions;
+import dev.arglasses.display.ReloadReveal;
 import dev.arglasses.display.AmmoOptions.Parameter;
 import dev.arglasses.hologram.ProjectionFeedback;
 import dev.arglasses.projection.HologramPalette;
@@ -16,97 +18,81 @@ import org.joml.Vector2f;
 /** 枪械接管与原布局编辑器共用极简数字和投影动画。 */
 final class StackedAmmoHud {
     private static final Vector2f FIT = new Vector2f();
-    private static final float[] RING_X = new float[12], RING_Y = new float[12];
-
-    static {
-        for (int i = 0; i < RING_X.length; i++) {
-            RING_X[i] = (float)Math.cos(i * Math.PI / 6);
-            RING_Y[i] = (float)Math.sin(i * Math.PI / 6);
-        }
-    }
-
     private StackedAmmoHud() {}
 
-    /** 在低透明度或数据缺失时保留宿主显示。无弹匣枪械只绘制真实库存。 */
     static boolean draw(GuiGraphics g, LayoutSettings.Transform style, AmmoMotion motion, long now,
-                        int count, int max, float scopeScale, float alpha, boolean warning) {
-        return draw(g, style, motion, now, count, max, scopeScale, alpha, warning, null, null);
-    }
-
-    /** 宿主明确声明无限供弹时只绘制上行符号。 */
-    static boolean draw(GuiGraphics g, LayoutSettings.Transform style, AmmoMotion motion, long now,
-                        int count, int max, float scopeScale, float alpha, boolean warning, String specialCount, String reserve) {
-        if (count < 0 || !style.visible() || HologramPalette.opacity() * style.opacity() * alpha < .15f) return false;
-        var settings = ClientEvents.projection();
-        var plane = ProjectionFeedback.pose(style, .32f).plane(g.guiWidth() * .5f + WeaponEffectsHud.ammoOffset() + style.x(),
-                g.guiHeight() * .5f - 5 + style.y(), style.depth(), style.scale() * scopeScale,
-                style.pitch(), style.yaw(), style.roll(), 420, 86, style.perspective())
-                .fitBounds(-18, -14, reserve != null && motion.reserveAlpha(now) > .02f ? 64 : 18, 28, 0, g.guiWidth(), g.guiHeight(), 4, FIT);
-        float strength = style.animated() && settings.ammoAnimation ? settings.motionProfile.multiplier * style.animationStrength() : 0;
-        HologramRenderer.projectLocal(g, plane, 1, 0, () -> {
-            if (specialCount == null) content(g, style, settings.ammo, motion, now, count, max, alpha, strength, warning, reserve);
-            else digits(g, specialCount, 0, settings.ammo.get(Parameter.CURRENT), 0,
-                    style.argb(alpha, 0x67edff), settings.ammo.get(Parameter.SHADOW));
-        });
+                        Ammunition ammo, ReloadReveal reserve, int count,int max,float scopeScale,float alpha,boolean warning) {
+        if (!ammo.known() || !style.visible() || HologramPalette.opacity()*style.opacity()*alpha<.15f) return false;
+        SmartCore.ammoWarning(count, max, "∞".equals(ammo.reserve()) || "∞".equals(ammo.primary()));
+        float expanded = reserve.step(now);
+        String backup = reserve.text();
+        var settings=ClientEvents.projection();
+        float x=g.guiWidth()*.5f+WeaponEffectsHud.ammoOffset()+style.x(),y=g.guiHeight()*.5f-5+style.y();
+        var font=Minecraft.getInstance().font;
+        float factor=style.scale()*scopeScale;
+        float size = settings.ammo.get(Parameter.CURRENT);
+        float lowerSize = settings.ammo.reserveSize();
+        float current = font.width(ammo.primary()) * size;
+        float secondary = backup == null ? 0 : font.width(backup) * lowerSize;
+        float lowerY = size * 11 + settings.ammo.get(Parameter.GAP);
+        float upperBound = -11 * factor;
+        float bottom = (size * 10 + expanded * (lowerY + lowerSize * 10 - size * 10)) * factor;
+        float halfWidth = (Math.max(current, net.minecraft.util.Mth.lerp(expanded, current, secondary)) * .5f + 4) * factor;
+        var box = new dev.arglasses.display.HudSpace.Rectangle(x, y + (upperBound + bottom) / 2, halfWidth, (bottom - upperBound) / 2);
+        var avoid=ClientEvents.avoidExternal("ammo",g,box,true);
+        float opacity = alpha * (1 - avoid.fade());
+        if (HologramPalette.opacity() * style.opacity() * opacity < .15f) return false;
+        var plane=ProjectionFeedback.pose(style,.32f).plane(
+                x+avoid.x(),y+avoid.y(),
+                style.depth(),style.scale()*scopeScale,style.pitch(),style.yaw(),style.roll(),420,86,style.perspective())
+                .fitBounds(-32, -14, 32, Math.max(13, bottom / Math.max(.01f, factor)), 0, g.guiWidth(), g.guiHeight(), 4, FIT);
+        float strength=style.animated()&&settings.ammoAnimation?settings.motionProfile.multiplier*style.animationStrength():0;
+        HologramRenderer.projectLocal(g,plane,1,0,() -> content(g, style, settings.ammo, motion, now,
+                ammo.primary(), backup, expanded, count, max, opacity, strength, warning));
         return true;
     }
 
-    static void content(GuiGraphics g, LayoutSettings.Transform style, AmmoOptions options, AmmoMotion motion,
-                        long now, int count, int max, float alpha, float strength, boolean warnings) {
-        content(g, style, options, motion, now, count, max, alpha, strength, warnings, null);
+    static void preview(GuiGraphics g,LayoutSettings.Transform style,AmmoOptions options,AmmoMotion motion,
+                        long now,int count,int max,float alpha,float strength,boolean warnings) {
+        content(g, style, options, motion, now, Integer.toString(count), "50", 1,
+                count, max, alpha, strength, warnings);
     }
 
-    private static void content(GuiGraphics g, LayoutSettings.Transform style, AmmoOptions options, AmmoMotion motion,
-                                long now, int count, int max, float alpha, float strength, boolean warnings, String reserve) {
-        var frame = motion.frame(now, options.get(Parameter.DURATION), options.get(Parameter.RECOVERY));
-        float fire = frame.recoil() * options.get(Parameter.FIRE) * strength;
-        float special = frame.milestone() * options.get(Parameter.MILESTONE) * strength;
-        float reload = frame.loaded() * strength;
-        float jump = (-fire - special * 1.65f - reload * .24f) * options.get(Parameter.JUMP);
-        float scale = Math.clamp(1 + fire * (options.get(Parameter.FIRE_SCALE) - 1) * (1 - Math.min(1, Math.abs(special)))
-                + special * (options.get(Parameter.MILESTONE_SCALE) - 1) + .08f * reload, .85f, 2.15f);
-        float flash = Math.clamp(Math.abs(fire) * .45f + Math.max(0, special) * .95f + reload * .4f, 0, 1);
-        int warning = warnings ? AmmoActivity.warning(count, max) : 0;
-        int cyan = 0x67edff;
-        int rgb = warning >= 3 ? 0xff777c : warning >= 2 ? 0xffba79 : cyan;
-        float textAlpha = warning >= 2 && strength > 0 ? alpha * (.92f + .08f * (float)Math.cos(now * .011)) : alpha;
-        float ring = frame.ring();
-        if (strength > 0 && ring >= 0 && options.get(Parameter.MILESTONE) > 0) {
-            float energy = Math.min(1, strength * options.get(Parameter.MILESTONE)) * options.get(Parameter.GLOW);
-            if (energy > .01f) {
-                float radius = 5 + ring * 13;
-                int color = style.argb(alpha * energy * (1 - ring) * .8f, cyan);
-                for (int i = 0; i < RING_X.length; i++) {
-                    int x = Math.round(RING_X[i] * radius), y = Math.round(4 + RING_Y[i] * radius);
-                    g.fill(x, y, x + 1 + (i % 3 == 0 ? 1 : 0), y + 1, color);
-                }
-            }
+    private static void content(GuiGraphics g,LayoutSettings.Transform style,AmmoOptions options,AmmoMotion motion,
+                                long now, String primary, String reserve, float expanded,
+                                int count,int max,float alpha,float strength,boolean warnings) {
+        var frame=motion.frame(now,options.get(Parameter.DURATION),options.get(Parameter.RECOVERY));
+        float fire=frame.recoil()*options.get(Parameter.FIRE)*strength;
+        float ten=frame.milestone()*options.get(Parameter.MILESTONE)*strength;
+        float reload=frame.loaded()*strength;
+        float jump=-(fire+ten*1.65f+reload*.24f)*options.get(Parameter.JUMP);
+        float current=options.get(Parameter.CURRENT);
+        float pulse=Math.clamp(1+fire*(options.get(Parameter.FIRE_SCALE)-1)*(1-Math.min(1,Math.abs(ten)))
+                +ten*(options.get(Parameter.MILESTONE_SCALE)-1)+.08f*reload,.85f,1.9f);
+        int signal=warnings?AmmoActivity.warning(count,max):0;
+        int rgb=signal>=3?0xff777c:signal>=2?0xffba79:0x67edff;
+        float flash=Math.clamp(Math.abs(fire)*.45f+Math.max(0,ten)*.95f+reload*.4f,0,1);
+        float lowAlpha=signal>=2?alpha*(.90f+.10f*(float)Math.cos(now*.011)):alpha;
+        float shadow=options.get(Parameter.SHADOW);
+        digits(g, primary, Math.clamp(jump, -15, 3), current * pulse, Math.clamp(fire * 9 + ten * 15, -22, 22),
+                style.argb(lowAlpha, blend(rgb, 0xd6fdff, flash * options.get(Parameter.GLOW))), shadow);
+        if (reserve != null && expanded > .005f) {
+            float size = options.reserveSize();
+            float y = current * 11 + options.get(Parameter.GAP);
+            digits(g, reserve, Mth.lerp(expanded, Math.max(1, y - 5), y), size * Mth.lerp(expanded, .82f, 1),
+                    0, style.argb(alpha * expanded, 0x9cf8ff), shadow);
         }
-        float reserveAlpha = motion.reserveAlpha(now);
-        if (max > 0 && reserve != null && reserveAlpha > .02f) {
-            String text = "/ " + reserve;
-            float scaleReserve = options.get(Parameter.CAPACITY) * .83f;
-            var pose = g.pose();
-            pose.pushPose();
-            try {
-                float mainWidth = Minecraft.getInstance().font.width(countLabel(count, max)) * options.get(Parameter.CURRENT) * scale;
-                pose.translate(mainWidth * .5f + Minecraft.getInstance().font.width(text) * scaleReserve * .5f
-                        + options.get(Parameter.GAP), 1, 0);
-                digits(g, text, 0, scaleReserve, 0, style.argb(alpha * reserveAlpha, 0x9cf8ff), options.get(Parameter.SHADOW));
-            } finally { pose.popPose(); }
-        }
-        float trail = strength * frame.ghost() * options.get(Parameter.GHOST)
-                * Math.max(options.get(Parameter.FIRE), options.get(Parameter.MILESTONE));
-        if (trail > .02f && frame.previous() >= 0)
-            digits(g, countLabel(frame.previous(), max), 1.5f + (1 - frame.ghost()) * 2,
-                    .77f * options.get(Parameter.CURRENT), -4, style.argb(alpha * Math.min(.64f, trail), cyan), 0);
-        int color = blend(rgb, 0xd6fdff, flash * options.get(Parameter.GLOW));
-        digits(g, countLabel(count, max), Math.clamp(jump, -15, 3), options.get(Parameter.CURRENT) * scale,
-                Math.clamp(fire * 9 + special * 15, -24, 24), style.argb(textAlpha, color), options.get(Parameter.SHADOW));
     }
 
-    private static String countLabel(int count, int capacity) {
-        return capacity >= 10 && count < 10 ? "0" + count : Integer.toString(count);
+    static void compact(GuiGraphics g, Ammunition ammo, boolean reloading, int x, int y, int color) {
+        if (!ammo.known()) return;
+        var pose = g.pose();
+        pose.pushPose();
+        try {
+            pose.translate(x, y, 2);
+            digits(g, ammo.primary(), 0, .65f, 0, color, 0);
+            if (reloading && ammo.reserve() != null) digits(g, ammo.reserve(), 8, .48f, 0, color, 0);
+        } finally { pose.popPose(); }
     }
 
     private static int blend(int from, int to, float amount) {

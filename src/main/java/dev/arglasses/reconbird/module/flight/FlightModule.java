@@ -83,7 +83,8 @@ public final class FlightModule implements BirdModule {
 
     /** 服务端目标指令入口；调用前由命令层验证玩家对鸟的控制权限。 */
     public boolean flyTo(ReconBirdEntity bird, Vec3 destination) {
-        if (bird.level().isClientSide()) return false;
+        if (bird.level().isClientSide() || bird.getBirdModules().require("energy",
+                dev.arglasses.reconbird.module.power.EnergyModule.class).empty()) return false;
         // 从肩部重新起飞前必须解除位置约束，避免飞行控制器与附着控制器争夺位置。
         NavigationModule navigation = bird.getBirdModules().require("navigation", NavigationModule.class);
         if (!navigation.setTarget(bird, destination)) return false;

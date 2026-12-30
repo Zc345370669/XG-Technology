@@ -17,6 +17,8 @@ public final class BirdNetwork {
     }
 
     public static void register(PayloadRegistrar registrar) {
+        registrar.optional().playToServer(AutonomySettingsPayload.TYPE, AutonomySettingsPayload.CODEC, AutonomySettingsPayload::handle);
+        registrar.optional().playToServer(PatrolRoutePayload.ONCE, PatrolRoutePayload.ONCE_CODEC, PatrolRoutePayload::handle);
         registrar.playToServer(ObservationPayload.TYPE, ObservationPayload.STREAM_CODEC, ObservationPayload::handle);
         registrar.playToServer(RemoteControlPayload.TYPE, RemoteControlPayload.STREAM_CODEC, RemoteControlPayload::handle);
         registrar.playToServer(TargetFollowPayload.TYPE, TargetFollowPayload.STREAM_CODEC, TargetFollowPayload::handle);

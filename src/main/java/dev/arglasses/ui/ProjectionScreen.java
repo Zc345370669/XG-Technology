@@ -52,7 +52,7 @@ final class ProjectionScreen extends ConsoleScreen {
         previewStartup.update(this, true, now);
         int rows = Math.max(1, (panelHeight - 48) / 20);
         int featurePages = Math.ceilDiv(Feature.values().length, rows);
-        int total = 36 + 2 * featurePages;
+        int total = 37 + 2 * featurePages;
         page = Math.clamp(page, 0, total - 1);
         int y = top + 21;
         if (page == 0) {
@@ -289,7 +289,7 @@ final class ProjectionScreen extends ConsoleScreen {
             toggle(3,"scan_halo_breathe",settings.scanHaloBreath,v->settings.scanHaloBreath=v);
             toggle(4,"scan_halo_shader_safe",settings.scanHaloShaderSafe,v->settings.scanHaloShaderSafe=v);
             toggle(1,"effects_expanded",settings.expandEffects,v->settings.expandEffects=v);
-            button(left+6,y+40,panelWidth-12,Component.translatable("compat.arglasses.title"),
+            if (panelWidth < 280) button(left+6,y+40,panelWidth-12,Component.translatable("compat.arglasses.title"),
                     ignored->minecraft.setScreen(new CompatibilityScreen(this)));
         } else if (page==27) {
             toggle(0,"scan_through_walls",settings.scanThroughWalls,v->settings.scanThroughWalls=v);
@@ -320,6 +320,19 @@ final class ProjectionScreen extends ConsoleScreen {
         } else if (page == 31) {
             toggle(0, "impact_stack", settings.stackImpacts, v -> settings.stackImpacts = v);
             toggle(1, "external_feedback", settings.externalFeedback, v -> settings.externalFeedback = v);
+            button(left + 6, y + 42, panelWidth - 12,
+                    label("toggle", label("hud_style"), Component.translatable(
+                            "projection.arglasses.hud_style." + settings.hudStyle.id())), ignored -> {
+                        settings.hudStyle = settings.hudStyle.next();
+                        configure();
+                    });
+            button(left + 6, y + 63, panelWidth - 12,
+                    label("toggle", label("gravity_mode"), Component.translatable(
+                            "projection.arglasses.gravity_mode." + settings.gravityMode.id())), ignored -> {
+                        settings.gravityMode = settings.gravityMode.next();
+                        dev.arglasses.physics.GravityMode.active(settings.gravityMode);
+                        configure();
+                    });
         } else if (page == 32) {
             toggle(0, "hover_feedback", settings.hoverFeedback, v -> settings.hoverFeedback = v);
             value(1, "hover_lift", settings.hoverDistance, .5f, 0, 8, v -> settings.hoverDistance = v);
@@ -341,8 +354,20 @@ final class ProjectionScreen extends ConsoleScreen {
             value(2, "guidance_rotation", settings.guidanceRotation, .1f, .5f, 2, v -> settings.guidanceRotation = v);
             value(3, "guidance_corners", settings.guidanceCorners, .1f, .5f, 2, v -> settings.guidanceCorners = v);
             value(4, "guidance_intensity", settings.guidanceIntensity, .1f, .25f, 1, v -> settings.guidanceIntensity = v);
-        } else if (page >= 36 + featurePages) {
-            int offset = (page - 36 - featurePages) * rows;
+        } else if (page == 36) {
+            var parts=dev.arglasses.projection.HudStyle.Part.values();
+            int width=(panelWidth-16)/2;
+            for (int i=0;i<parts.length;i++) {
+                var part=parts[i];
+                var choice=settings.skinChoice(part);
+                button(left+6+i%2*(width+4),y+i/2*19,width,
+                        label("toggle",label("skin."+part.id()),label("skin.choice."+choice.id())), ignored -> {
+                    settings.skinChoice(part,choice.next());
+                    configure();
+                });
+            }
+        } else if (page >= 37 + featurePages) {
+            int offset = (page - 37 - featurePages) * rows;
             for (int i = 0; i < rows && offset + i < Feature.values().length; i++) {
                 var feature = Feature.values()[offset + i];
                 var mode = settings.display.mode(feature);
@@ -354,7 +379,7 @@ final class ProjectionScreen extends ConsoleScreen {
                 });
             }
         } else {
-            int offset = (page - 36) * rows;
+            int offset = (page - 37) * rows;
             int width = panelWidth - 12;
             for (int i = 0; i < rows && offset + i < Feature.values().length; i++) {
                 Feature feature = Feature.values()[offset + i];
@@ -433,6 +458,8 @@ final class ProjectionScreen extends ConsoleScreen {
 
     @Override public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partial) {
         console(g);
+        dev.arglasses.projection.HologramRenderer.armorCorners(g,dev.arglasses.projection.HudStyle.Part.SETTINGS,
+                left,top,panelWidth,panelHeight);
         if (page == 29 && panelHeight >= 185) {
             float openness = settings.startupAnimation && settings.effect(Effect.TRANSITION)
                     ? previewStartup.visibility(net.minecraft.Util.getMillis(), settings.startupSpeed, settings.startupStrength, 50)
@@ -445,7 +472,7 @@ final class ProjectionScreen extends ConsoleScreen {
         }
         if ((page == 34 || page == 35) && panelHeight >= 185)
             HostGuidance.preview(g, left + panelWidth * .5f, top + 144, settings);
-        g.drawString(font, (page + 1) + " / " + (36 + 2 * Math.ceilDiv(Feature.values().length, Math.max(1, (panelHeight - 48) / 20))),
+        g.drawString(font, (page + 1) + " / " + (37 + 2 * Math.ceilDiv(Feature.values().length, Math.max(1, (panelHeight - 48) / 20))),
                 left + 61, top + panelHeight - 17, TEXT, false);
     }
 

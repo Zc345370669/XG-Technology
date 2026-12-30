@@ -39,6 +39,7 @@ public final class PatrolConfigScreen extends Screen {
     private int panelLeft, panelRight, panelTop, panelBottom;
     private double yaw, zoom = 1, panX, panY, grabX, grabY;
     private double pitch = .64, targetPitch = .64;
+    private boolean repeat = true;
     private boolean draggingWaypoint, rotatingMap, panningMap, settingsOpen;
     private final HologramTerrain terrain;
     private final HologramSettings settings = new HologramSettings();
@@ -74,7 +75,7 @@ public final class PatrolConfigScreen extends Screen {
     }
 
     public PatrolConfigScreen(int birdId, java.util.UUID birdUuid, Vec3 origin) {
-        super(Component.literal("RECON BIRD / PATROL"));
+        super(Component.translatable("camera.arglasses.route"));
         this.birdId = birdId;
         this.birdUuid = birdUuid;
         var mc = Minecraft.getInstance();
@@ -139,6 +140,16 @@ public final class PatrolConfigScreen extends Screen {
             yaw = panX = panY = 0; zoom = 1; targetPitch = .64;
         }).bounds(mapLeft + 69, mapTop - 18, 80, 16).build());
         int controls = infoX();
+        if (minecraft.getConnection() != null && net.neoforged.neoforge.network.registration.NetworkRegistry.hasChannel(
+                minecraft.getConnection(), PatrolRoutePayload.ONCE.id())) {
+            addRenderableWidget(net.minecraft.client.gui.components.CycleButton.<Boolean>builder(value ->
+                    Component.translatable(value ? "camera.arglasses.route.repeat" : "camera.arglasses.route.once"))
+                    .withValues(true, false).withInitialValue(repeat).displayOnlyValue()
+                    .create(controls, mapTop + 128, 100, 17, Component.empty(), (button, value) -> {
+                        repeat = value;
+                        invalidatePreview();
+                    }));
+        }
         addRenderableWidget(Button.builder(Component.literal("R -"), b -> {radius = Math.max(6, radius - 2); resetRoute();})
                 .bounds(controls, mapTop + 39, 48, 17).build());
         addRenderableWidget(Button.builder(Component.literal("R +"), b -> {radius = Math.min(48, radius + 2); resetRoute();})
@@ -229,7 +240,7 @@ public final class PatrolConfigScreen extends Screen {
         }
         List<Vec3> route = new ArrayList<>();
         for (Vec3 v : offsets) route.add(worldWaypoint(v));
-        PacketDistributor.sendToServer(new PatrolRoutePayload(ClientBirdRequests.next(birdId, birdUuid), List.copyOf(route)));
+        PacketDistributor.sendToServer(new PatrolRoutePayload(ClientBirdRequests.next(birdId, birdUuid), List.copyOf(route), repeat));
         onClose();
     }
     @Override public void renderBackground(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {

@@ -39,9 +39,19 @@ public final class FlightMotionController {
             bird.setNoGravity(false);
             return;
         }
+        var owner=dev.arglasses.reconbird.module.navigation.BirdCommandService.loadedOwner(bird);
+        double drive=1+Math.min(.30,dev.arglasses.core.smart.PlayerTech.bonus(owner,dev.arglasses.core.smart.PlayerTech.Module.POWER));
+        double lateral=MAX_HORIZONTAL*drive;
         Vec3 current = bird.getDeltaMovement();
-        double x = clamp(current.x * AIR_DAMPING, -MAX_HORIZONTAL, MAX_HORIZONTAL);
-        double z = clamp(current.z * AIR_DAMPING, -MAX_HORIZONTAL, MAX_HORIZONTAL);
+        double x = clamp(current.x * AIR_DAMPING, -lateral, lateral);
+        double z = clamp(current.z * AIR_DAMPING, -lateral, lateral);
+        // 遥控时不叠加自主巡航的离地补偿。实体碰撞和遥控前向净空检查仍然执行。
+        if((state==FlightState.FLYING||state==FlightState.HOVERING||state==FlightState.GLIDING)
+                &&dev.arglasses.reconbird.module.control.RemoteFlightController.active(bird)){
+            bird.setNoGravity(true);
+            terrainCooldown=0;
+            return;
+        }
         double y;
         switch (state) {
             case TAKING_OFF -> {
@@ -64,7 +74,9 @@ public final class FlightMotionController {
         boolean constrainedOrbit = false;
         if (state == FlightState.FLYING) {
             NavigationModule navigation = bird.getBirdModules().require("navigation", NavigationModule.class);
-            Vec3 target = navigation.steeringTarget();
+            Vec3 target = bird.waitingForOwner()
+                    || dev.arglasses.reconbird.module.control.RemoteFlightController.active(bird)
+                    ? null : navigation.steeringTarget();
             if (target != null) {
                 Vec3 delta = target.subtract(bird.position());
                 finalApproach = target == navigation.target() && delta.lengthSqr() <= 8 * 8
@@ -80,17 +92,17 @@ public final class FlightMotionController {
                     // Keep horizontal and vertical velocity on the sampled 3D leg.
                     // Clamp a common scale so a climb cannot hit the wall before gaining altitude.
                     double verticalLimit = delta.y < 0 ? -MAX_DESCENT : MAX_RISE;
-                    double scale = Math.min(0.2, Math.min(MAX_HORIZONTAL / Math.max(0.001, horizontal),
+                    double scale = Math.min(0.2, Math.min(lateral / Math.max(0.001, horizontal),
                             verticalLimit / Math.max(0.001, Math.abs(delta.y))));
                     x = current.x * 0.78 + delta.x * scale * 0.22;
                     y = current.y * 0.78 + delta.y * scale * 0.22;
                     z = current.z * 0.78 + delta.z * scale * 0.22;
                 } else {
                     if (horizontal > 0.25) {
-                        double speed = finalApproach ? Math.min(horizontal * 0.15, MAX_HORIZONTAL)
-                                : orbiting ? dev.arglasses.core.config.ReconFlightConfig.SPEED.get()*orbit.speedFactor() : MAX_HORIZONTAL;
-                        x = clamp(x * 0.80 + delta.x / horizontal * speed * 0.20, -MAX_HORIZONTAL, MAX_HORIZONTAL);
-                        z = clamp(z * 0.80 + delta.z / horizontal * speed * 0.20, -MAX_HORIZONTAL, MAX_HORIZONTAL);
+                        double speed = finalApproach ? Math.min(horizontal * 0.15, lateral)
+                                : orbiting ? dev.arglasses.core.config.ReconFlightConfig.SPEED.get()*orbit.speedFactor()*drive : lateral;
+                        x = clamp(x * 0.80 + delta.x / horizontal * speed * 0.20, -lateral, lateral);
+                        z = clamp(z * 0.80 + delta.z / horizontal * speed * 0.20, -lateral, lateral);
                     } else {
                         x *= HOVER_DAMPING;
                         z *= HOVER_DAMPING;

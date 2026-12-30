@@ -11,7 +11,8 @@ public final class MapPerformance {
     private static final double[] FRAMES = new double[180];
     private static int write, count, queued, faces, uploads, sampledCells;
     private static long previous, evaluation, nextLog, lastCamera, lastMap;
-    private static double frame=16.7, map, camera, mesh, variance, identification, markerDraw;
+    private static double frame=16.7, map, camera, mesh, variance, identification, markerDraw,hud,smart;
+    private static final org.slf4j.Logger LOG=LogUtils.getLogger();
 
     private MapPerformance() {}
 
@@ -21,7 +22,7 @@ public final class MapPerformance {
         if (!world) {
             CONTROL.reset();
             count=write=queued=faces=uploads=sampledCells=0;
-            frame=16.7; map=camera=mesh=variance=identification=markerDraw=0;
+            frame=16.7; map=camera=mesh=variance=identification=markerDraw=hud=smart=0;
             evaluation=nextLog=lastCamera=lastMap=0;
             return;
         }
@@ -51,10 +52,10 @@ public final class MapPerformance {
             double slow=0;
             for (int i=firstSlow;i<count;i++) slow+=ordered[i];
             var runtime=Runtime.getRuntime();
-            LogUtils.getLogger().info("MAP_QA,open={},quality={},stage={},frames={},fps={},low1={},frameMs={},jitterMs={},mapCpuMs={},meshCpuMs={},cameraCpuMs={},backlog={},quads={},uploads={},observed={},heapMiB={},identificationCpuMs={},identificationDrawMs={}",
+            LOG.info("MAP_QA,open={},quality={},stage={},frames={},fps={},low1={},frameMs={},jitterMs={},mapCpuMs={},meshCpuMs={},cameraCpuMs={},backlog={},quads={},uploads={},observed={},heapMiB={},identificationCpuMs={},identificationDrawMs={},hudSolveMs={},smartTickMs={}",
                     open,FusionConfig.MAP_QUALITY.get(),stage(),count,round(count*1000d/sum),round((count-firstSlow)*1000d/slow),
                     round(frame),round(variance),round(map),round(mesh),round(camera),queued,faces,uploads,sampledCells,
-                    (runtime.totalMemory()-runtime.freeMemory())/(1024*1024),round(identification),round(markerDraw));
+                    (runtime.totalMemory()-runtime.freeMemory())/(1024*1024),round(identification),round(markerDraw),round(hud),round(smart));
         }
     }
 
@@ -78,6 +79,16 @@ public final class MapPerformance {
         double milliseconds=sample(start,end);
         if(drawing) markerDraw+=(milliseconds-markerDraw)*.18;
         else identification+=(milliseconds-identification)*.18;
+    }
+
+    public static boolean profiling() {return PROFILE;}
+    public static void hud(long start) { if(PROFILE) hud+=(sample(start,System.nanoTime())-hud)*.12; }
+    public static void hudNanos(long nanos) {hud+=(nanos/1e6-hud)*.12;}
+    public static void smart(long start) { if(PROFILE) smart+=(sample(start,System.nanoTime())-smart)*.12; }
+
+    public static double cameraShare(boolean mapOpen) {
+        if(!mapOpen || !FusionConfig.MAP_AUTO.get()) return 0;
+        return switch(FusionConfig.MAP_CAMERA_PRIORITY.get()) {case MAP -> .10; case BALANCED -> .17; case CAMERA -> .30;};
     }
 
     private static double sample(long start,long end) { return Math.clamp((end-start)/1e6,0,150); }

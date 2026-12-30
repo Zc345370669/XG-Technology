@@ -17,6 +17,9 @@ import dev.arglasses.ui.backpack.BackpackLayout.Placement;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import dev.arglasses.compat.YsmBridge;
@@ -33,6 +36,9 @@ public final class BackpackCanvas {
     public static final int FRONT_Z = 6 * 400;
 
     @FunctionalInterface
+    /** 在个人背包面板的同一投影和材质内绘制附加内容。返回 true 时由调用方接管面板格子。 */
+    public interface StorageContent { boolean render(GuiGraphics graphics, Placement placement); }
+
     public interface SlotPainter { void render(GuiGraphics graphics, Slot slot); }
 
     public record Panel(Placement placement, List<Cell> cells) {
@@ -42,6 +48,11 @@ public final class BackpackCanvas {
     private final List<Slot> nativeSlots;
     private final EnumMap<Module, List<Slot>> slots = new EnumMap<>(Module.class);
     private final int firstGlassesSlot;
+    private final boolean expandedCraft;
+    private long craftUpgrade = -1;
+    private float craftStage = 1;
+
+    public void craftUpgrade(long time) { craftUpgrade = time; }
     private final Cell[] visibleBySlot;
     private final Panel[] panelBySlot;
     private final dev.arglasses.hologram.HologramInteraction interaction = new dev.arglasses.hologram.HologramInteraction();
@@ -94,7 +105,43 @@ public final class BackpackCanvas {
     private double lastOffset = Double.NaN;
     private boolean lastFace;
     private float lastGearHorizontal = Float.NaN, lastGearVertical = Float.NaN;
+    public enum Filter { ALL, BLOCKS, EQUIPMENT, MATERIALS }
     private Grid grid;
+    private String query = "";
+    private Filter filter = Filter.ALL;
+    private List<Slot> matches = List.of();
+    private boolean filterChanged;
+
+    public void filter(String input, Filter category) {
+        String next = input.strip().toLowerCase(Locale.ROOT);
+        if (next.equals(query) && category == filter) return;
+        query = next;
+        filter = category;
+        filterChanged=true;
+        scroll = 0;
+        lastScroll = -1;
+    }
+
+    /** 内容在游戏刻刷新，拖拽时保留原命中布局；重新输入查询时允许立即重建。 */
+    public void refreshFilter() {
+        filterChanged=false;
+        if(filter==Filter.ALL && query.isEmpty()) {matches=List.of();return;}
+        var nextMatches=slots.getOrDefault(Module.STORAGE,List.of()).stream().filter(this::matches).toList();
+        if(!nextMatches.equals(matches)) {matches=nextMatches;lastScroll=-1;}
+    }
+
+    private boolean matches(Slot slot) {
+        var item = slot.getItem();
+        if (item.isEmpty()) return false;
+        boolean block = item.getItem() instanceof BlockItem;
+        boolean equipment = item.isDamageableItem() || item.is(ItemTags.SWORDS);
+        return switch (filter) {
+            case ALL -> true;
+            case BLOCKS -> block;
+            case EQUIPMENT -> equipment;
+            case MATERIALS -> !block && !equipment;
+        } && (query.isEmpty() || item.getHoverName().getString().toLowerCase(Locale.ROOT).contains(query));
+    }
     private boolean resultAvailable;
 
     public BackpackCanvas(List<Slot> source, int firstGlassesSlot, int ignoredCapacity) {
@@ -102,8 +149,9 @@ public final class BackpackCanvas {
         visibleBySlot = new Cell[source.size()];
         panelBySlot = new Panel[source.size()];
         this.firstGlassesSlot = firstGlassesSlot;
+        expandedCraft = source.size() > firstGlassesSlot + 1;
         for (Slot slot : source) {
-            var module = BackpackLayout.slotModule(slot.index, firstGlassesSlot);
+            var module = slot.index > firstGlassesSlot ? Module.CRAFTING : BackpackLayout.slotModule(slot.index, firstGlassesSlot);
             slots.computeIfAbsent(module, ignored -> new ArrayList<>()).add(slot);
         }
     }
@@ -139,11 +187,15 @@ public final class BackpackCanvas {
                     view.swayX, view.swayY, kick + view.pushZ);
         }
         now = time;
+        float phase = craftUpgrade < 0 ? 1 : Math.clamp((time - craftUpgrade) / 750f, 0, 1);
+        boolean upgradeFrame = phase != craftStage;
+        craftStage = phase;
         if (client.player != null) selectedHotbar = client.player.getInventory().selected;
         double offset = carousel.update(selectedHotbar, time, next.get(Element.BAG_HOTBAR).animated() ? hotbarSpeed * dev.arglasses.ui.ClientEvents.projection().themeSpeed : 0);
         boolean face = flip.result(now);
+        if(filterChanged) refreshFilter();
         // 静止时保留上帧的格子映射。翻面、滚动或快捷栏移动才重建受影响的数据。
-        if (!geometryChanged && !rigChanged && !effectsChanged && lastScroll == scroll && lastSelected == selectedHotbar
+        if (!geometryChanged && !rigChanged && !effectsChanged && !upgradeFrame && lastScroll == scroll && lastSelected == selectedHotbar
                 && lastOffset == offset && lastFace == face) return;
         lastScroll = scroll;
         lastSelected = selectedHotbar;
@@ -154,7 +206,7 @@ public final class BackpackCanvas {
             if (place.module()==Module.EFFECTS && !effects) continue;
             List<Slot> nativeModule = slots.getOrDefault(place.module(), List.of());
             var cells = switch (place.module()) {
-                case STORAGE -> storage(place, nativeModule);
+                case STORAGE -> storage(place, filter == Filter.ALL && query.isEmpty() ? nativeModule : matches);
                 case EQUIPMENT -> gear(place, nativeModule, -lastOpening);
                 case CRAFTING -> craft(place);
                 case HOTBAR -> hotbar(place, offset);
@@ -189,6 +241,23 @@ public final class BackpackCanvas {
         return false;
     }
 
+    /** 预留右侧目录空间。只有与目录高度范围相交的投影面板占用宽度。 */
+    public float occupiedRight(float top,float bottom,org.joml.Vector2f scratch) {
+        float occupied=0;
+        for (var panel : panels) {
+            var place=panel.placement();
+            float minY=Float.POSITIVE_INFINITY,maxY=Float.NEGATIVE_INFINITY,maxX=Float.NEGATIVE_INFINITY;
+            for (int corner=0;corner<4;corner++) {
+                place.plane().projectInto((corner&1)==0 ? 0 : place.width(),(corner&2)==0 ? 0 : place.height(),0,scratch);
+                minY=Math.min(minY,scratch.y);
+                maxY=Math.max(maxY,scratch.y);
+                maxX=Math.max(maxX,scratch.x);
+            }
+            if (bottom>minY && top<maxY) occupied=Math.max(occupied,maxX);
+        }
+        return occupied;
+    }
+
     public Panel panel(Module module) {
         for (var panel : panels) if (panel.module() == module) return panel;
         return null;
@@ -214,8 +283,23 @@ public final class BackpackCanvas {
         return null;
     }
 
+    /** 动画时拦截可见立体轮廓，命中其它面板的点击仍按其自身坐标处理。 */
+    public boolean turningCraftAt(double x, double y) {
+        if (!expandedCraft || !flip.moving(now)) return false;
+        var panel=panel(Module.CRAFTING);
+        if (panel==null) return false;
+        var place=panel.placement();
+        for (int face=0;face<4;face++) {
+            var projected=CraftBlockProjection.face(place.plane(),place.width(),flip.position(now),face);
+            if (!projected.visible()) continue;
+            var point=projected.plane().intersect(x,y,hitPoint);
+            if (point.x>=0 && point.x<projected.width() && point.y>=0 && point.y<place.height()) return true;
+        }
+        return false;
+    }
+
     public Slot hit(double x, double y) {
-        if (progress < .73f) return null;
+        if (progress < .73f || turningCraftAt(x,y)) return null;
         // 和绘制层次相反，从最前面的可交互面板开始。交点只计算一次。
         for (int i = panels.size() - 1; i >= 0; --i) {
             var panel = panels.get(i);
@@ -293,10 +377,28 @@ public final class BackpackCanvas {
         return true;
     }
 
-    public boolean isFlipping(long time) { return flip.moving(time); }
+    public boolean scrollbar(double x,double y,boolean dragging) {
+        var panel=panel(Module.STORAGE);
+        if(panel==null || grid==null || grid.maxScroll()==0) return false;
+        var placement=panel.placement;
+        var point=placement.local(x,y);
+        int track=Math.max(1,placement.height()-21);
+        if(!Float.isFinite(point.y())) return false;
+        if(!dragging && (point.x()<placement.width()-9 || point.x()>=placement.width()
+                || point.y()<15 || point.y()>=15+track)) return false;
+        float fraction=(point.y()-15)/(float)track;
+        scroll=Math.clamp(Math.round(fraction*grid.maxScroll()),0,grid.maxScroll());
+        return true;
+    }
+
+    public boolean isFlipping(long time) { return flip.moving(time) || craftUpgrade >= 0 && time - craftUpgrade < 750; }
     public void flip(long time, int duration) { flip.toggle(time, duration); }
-    public void observeResult(boolean available, boolean auto, long time, int duration) {
-        if (auto && available && !resultAvailable && !flip.result(time) && !flip.moving(time)) flip(time, duration);
+    public void editCraft(long fingerprint, long time, int duration) { flip.edit(fingerprint, time, duration); }
+    public float craftTurn() { return flip.position(now); }
+    public boolean craftResultFace() { return flip.result(now) && !flip.moving(now); }
+    public void observeResult(boolean available, boolean auto, long fingerprint, long time, int duration) {
+        if (expandedCraft) flip.observe(available, fingerprint, time, duration);
+        else if (auto && available && !resultAvailable && !flip.result(time) && !flip.moving(time)) flip(time, duration);
         resultAvailable = available;
     }
 
@@ -329,6 +431,19 @@ public final class BackpackCanvas {
     }
 
     private List<Cell> craft(Placement place) {
+        if (expandedCraft) {
+            if (flip.result(now)) return List.of(new Cell(0, (place.width() - 22.5f) * .5f,
+                    (place.height() - 22.5f) * .5f, 1.25f));
+            float spacing = Math.min(16, Math.min((place.width() - 8f) / 3, (place.height() - 17f) / 3));
+            float x0 = (place.width() - 3 * spacing) * .5f;
+            float y0 = 14 + (place.height() - 14 - 3 * spacing) * .5f;
+            var cells = new ArrayList<Cell>(9);
+            for (int i = 0; i < 9; i++) {
+                int id = i < 4 ? i + 1 : firstGlassesSlot + i - 3;
+                cells.add(new Cell(id, x0 + i % 3 * spacing, y0 + i / 3 * spacing, spacing / 18f));
+            }
+            return cells;
+        }
         if (flip.result(now)) return List.of(new Cell(0, (place.width() - 23) / 2f, (place.height() - 10) / 2f, 1.25f));
         int x = (place.width() - 36) / 2, y = (place.height() - 36) / 2 + 5;
         return List.of(new Cell(1, x, y, 1), new Cell(2, x + 18, y, 1),
@@ -353,6 +468,12 @@ public final class BackpackCanvas {
 
     public void draw(GuiGraphics g, Minecraft client, SlotPainter painter, Slot hovered, Module only,
                      Runnable recipeGhost, Element edited, boolean guides, int slotBudget) {
+        draw(g, client, painter, hovered, only, recipeGhost, edited, guides, slotBudget, null, null);
+    }
+
+    public void draw(GuiGraphics g, Minecraft client, SlotPainter painter, Slot hovered, Module only,
+                     Runnable recipeGhost, Element edited, boolean guides, int slotBudget, StorageContent storage,
+                     dev.arglasses.projection.HudStyle.Part storageSkin) {
         int z = 35;
         Panel equipmentPanel = null;
         boolean avatarDrawn = false;
@@ -367,11 +488,20 @@ public final class BackpackCanvas {
             int delay = panel.module().ordinal() * 12;
             float framework = BackpackSession.ramp(stage, 100 + delay / 3f, 220 + delay / 3f);
             float alpha = style.animated() ? Math.max(.13f, framework) : 1;
-            HologramRenderer.projectLocal(g, place.plane(), alpha, layer, () -> HologramRenderer.material(style, () -> {
+            boolean craftBlock = panel.module() == Module.CRAFTING && expandedCraft;
+            var plane = place.plane();
+            if (craftBlock && flip.moving(now)) {
+                float turn = flip.position(now);
+                drawCraftSides(g, place, turn, alpha, layer);
+                var active = CraftBlockProjection.face(plane, place.width(), turn, flip.result(now) ? 2 : 0);
+                if (!active.visible()) { z += 400; continue; }
+                plane = active.plane();
+            }
+            HologramRenderer.projectLocal(g, plane, alpha, layer, () -> HologramRenderer.material(style, () -> {
               g.pose().pushPose();
               try {
                 g.pose().translate(0, 0, layer);
-                if (panel.module() == Module.CRAFTING && flip.moving(now)) {
+                if (panel.module() == Module.CRAFTING && !craftBlock && flip.moving(now)) {
                     float half = place.width() * .5f;
                     g.pose().translate(half, 0, 0);
                     g.pose().mulPose(new org.joml.Matrix4f().m00(flip.width(now))
@@ -387,7 +517,11 @@ public final class BackpackCanvas {
                     }
                 }
                 if (framework < .08f) return;
-                drawBody(g, client, panel);
+                drawBody(g, client, panel, storage != null, storageSkin);
+                if (panel.module() == Module.STORAGE && storage != null && storage.render(g, place)) {
+                    g.flush();
+                    return;
+                }
                 for (var cell : panel.cells) {
                     float offset = Math.abs(cell.x() + 9 - place.width()*.5f) + Math.abs(cell.y() + 9 - place.height()*.5f);
                     float cellsReady = BackpackSession.ramp(stage, 220 + delay + Math.min(75,offset*.42f), 410 + delay);
@@ -458,6 +592,25 @@ public final class BackpackCanvas {
         }
     }
 
+    private static void drawCraftSides(GuiGraphics g, Placement place, float turn, float alpha, int layer) {
+        var style = place.style();
+        for (int side = 1; side <= 3; side += 2) {
+            var face = CraftBlockProjection.face(place.plane(), place.width(), turn, side);
+            if (!face.visible()) continue;
+            HologramRenderer.projectLocal(g, face.plane(), alpha, layer - 8, () -> {
+                g.pose().pushPose();
+                try {
+                    g.pose().translate(0, 0, layer - 8);
+                    g.fill(0, 0, face.width(), place.height(), style.argb(.62f, 0x12313d));
+                    corners(g, face.width(), place.height(), style.argb(.65f, HologramPalette.CYAN));
+                } finally {
+                    g.flush();
+                    g.pose().popPose();
+                }
+            });
+        }
+    }
+
     private static void drawLocator(GuiGraphics g, Placement place, float time, float framework) {
         int x = place.width() / 2, y = place.height() / 2;
         if (time > 0) g.fill(x - 1, y - 1, x + 2, y + 2, 0xbef1ffff);
@@ -509,7 +662,7 @@ public final class BackpackCanvas {
         if (avatar && equipment != null) drawLinks(g, equipment, null, closing, 1 - closing);
     }
 
-    private void drawBody(GuiGraphics g, Minecraft client, Panel panel) {
+    private void drawBody(GuiGraphics g, Minecraft client, Panel panel, boolean storageControls, dev.arglasses.projection.HudStyle.Part storageSkin) {
         var place = panel.placement;
         var style = place.style();
         int w = place.width(), h = place.height();
@@ -522,6 +675,7 @@ public final class BackpackCanvas {
             return;
         }
         if (panel.module() == Module.EQUIPMENT) {
+            HologramRenderer.armorCorners(g,dev.arglasses.projection.HudStyle.Part.EQUIPMENT,1,1,w-2,h-2);
             int tint = style.argb(.18f, HologramPalette.CYAN);
             var settings = ClientEvents.projection();
             for (var joint : new Joint[]{Joint.HELMET, Joint.GLASSES}) {
@@ -532,6 +686,7 @@ public final class BackpackCanvas {
             }
             return;
         }
+        if (panel.module() == Module.CRAFTING && expandedCraft && flip.result(now)) return;
         int layers = ClientEvents.projection().bagTransparencyLayers;
         if (HologramRenderer.configured(Effect.DEPTH) && layers > 1) {
             g.pose().pushPose();
@@ -544,16 +699,20 @@ public final class BackpackCanvas {
             g.pose().popPose();
         }
         HologramRenderer.surface(g, 0, 0, w, h, style.tinted(HologramPalette.CYAN),
-                style.opacity(), style.background(), style.glow(), style.animated() ? style.scan() : 0, panel.module().ordinal());
+                style.opacity(), style.background(), style.glow(), style.animated() ? style.scan() : 0, panel.module().ordinal(),
+                panel.module() == Module.CRAFTING ? dev.arglasses.projection.HudStyle.Part.CRAFT
+                        : panel.module() == Module.STORAGE && storageSkin != null ? storageSkin
+                        : dev.arglasses.projection.HudStyle.Part.BACKPACK);
         g.fill(4, 12, w - 4, 13, style.argb(presentation.interaction ? .32f : .20f, HologramPalette.CYAN));
+        if (panel.module() == Module.STORAGE && storageControls) return;
         String title = switch (panel.module()) {
             case STORAGE -> "screen.arglasses.tray";
-            case CRAFTING -> flip.result(now) ? "screen.arglasses.result_face" : "screen.arglasses.input_face";
+            case CRAFTING -> expandedCraft ? "holocraft.arglasses.workspace" : flip.result(now) ? "screen.arglasses.result_face" : "screen.arglasses.input_face";
             case HOTBAR -> "layout.arglasses.bag_hotbar";
             case EFFECTS -> "layout.arglasses.effects";
             default -> throw new IllegalStateException();
         };
-        int reserved = panel.module() == Module.CRAFTING ? 36 : panel.module() == Module.STORAGE ? 26 : 6;
+        int reserved = panel.module() == Module.CRAFTING && !expandedCraft ? 36 : panel.module() == Module.STORAGE ? 26 : 6;
         g.drawString(client.font, client.font.plainSubstrByWidth(Component.translatable(title).getString(), Math.max(0, w - reserved - 5)),
                 5, 3, style.argb(1, HologramPalette.ICE), false);
         if (panel.module() == Module.STORAGE && grid != null) {
@@ -561,12 +720,12 @@ public final class BackpackCanvas {
             if (grid.maxScroll() > 0) {
                 int track = Math.max(1, h - 21), grip = Math.max(3, track * grid.rows() / (grid.rows() + grid.maxScroll()));
                 int top = 15 + (track - grip) * grid.firstRow() / grid.maxScroll();
-                g.fill(w - 5, 15, w - 3, 15 + track, style.argb(.16f, HologramPalette.CYAN));
-                g.fill(w - 5, top, w - 3, top + grip, style.argb(.84f, HologramPalette.CYAN));
+                g.fill(w - 8, 15, w - 3, 15 + track, style.argb(.16f, HologramPalette.CYAN));
+                g.fill(w - 8, top, w - 3, top + grip, style.argb(.84f, HologramPalette.CYAN));
             }
-        } else if (panel.module() == Module.CRAFTING) {
+        } else if (panel.module() == Module.CRAFTING && !expandedCraft) {
             g.drawString(client.font, "R", w - 31, 3, style.argb(.8f, HologramPalette.ICE), false);
-            g.drawString(client.font, "F", w - 13, 3, style.argb(.9f, HologramPalette.WARNING), false);
+            g.drawString(client.font, expandedCraft ? "×" : "F", w - 13, 3, style.argb(.9f, HologramPalette.WARNING), false);
         } else if (panel.module() == Module.EFFECTS && client.player != null) {
             dev.arglasses.ui.EffectPanel.drawRows(g,client,style,w,h,16,1);
         }

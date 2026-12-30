@@ -8,18 +8,32 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.fml.ModList;
+import dev.arglasses.compat.OptionalHosts;
+import dev.arglasses.compat.TaczAddonLaser;
+import dev.arglasses.client.TickReadouts;
+import dev.arglasses.weapon.WeaponCapabilities.Heat;
 
 /** 只读 TaCZ 1.2.0 公共状态。可选元数据失效不会被当作零弹药或已完成换弹。 */
 public final class TaczPanelSource {
     public record Identity(Component name, ResourceLocation icon, List<Component> attachments) {}
     public record Reading(Identity identity, int current, int capacity, int reserve, boolean infiniteReserve,
                           String mode, boolean overheat, boolean scoped, float zoom, String reloadStage,
-                          long reloadMillis, float reloadProgress, float heatRatio, boolean inventoryFeed) {}
+                          long reloadMillis, float reloadProgress, float heatRatio, boolean inventoryFeed,
+                          TaczAddonLaser.Status laser) {
+        public Reading(Identity identity, int current, int capacity, int reserve, boolean infiniteReserve,
+                       String mode, boolean overheat, boolean scoped, float zoom, String reloadStage,
+                       long reloadMillis, float reloadProgress, float heatRatio, boolean inventoryFeed) {
+            this(identity,current,capacity,reserve,infiniteReserve,mode,overheat,scoped,zoom,reloadStage,
+                    reloadMillis,reloadProgress,heatRatio,inventoryFeed,TaczAddonLaser.Status.NONE);
+        }
+    }
+
+    private static final TickReadouts<Heat> HEAT = new TickReadouts<>();
 
     private TaczPanelSource() {}
+
+    static void reset() { HEAT.clear(); TaczAddonLaser.reset(); }
 
     public static boolean showKills() {
         return KillSettings.enabled();
@@ -34,7 +48,7 @@ public final class TaczPanelSource {
         static final java.util.function.Supplier<?> SECONDS = option("KILL_AMOUNT_DURATION_SECOND");
 
         private static java.util.function.Supplier<?> option(String field) {
-            if (Api.INSTANCE == null) return () -> null;
+            if (!OptionalHosts.tacz()) return () -> null;
             try {
                 var config = Api.type("config.client.RenderConfig");
                 if (config.getField(field).get(null) instanceof java.util.function.Supplier<?> value) return value;
@@ -58,58 +72,55 @@ public final class TaczPanelSource {
     }
 
     public static ResourceLocation weaponId(ItemStack stack) {
-        var api = Api.INSTANCE;
-        if (api == null || stack.isEmpty()) return null;
-        try {
-            Object gun = api.gun.invoke(null, stack);
-            return gun != null && api.id.invoke(gun, stack) instanceof ResourceLocation id ? id : null;
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
-            return null;
-        }
+        return OptionalHosts.tacz() ? WeaponReadout.taczId(stack) : null;
     }
 
-    /** 直接使用枪组件和资源索引，不依赖弹匣、装填或 HUD 贴图。 */
-    public static dev.arglasses.weapon.WeaponCapabilities.Heat heat(ItemStack stack) {
-        var api = Api.INSTANCE;
-        var id = weaponId(stack);
-        if (id == null) return null;
-        try {
-            var index = (Optional<?>)api.clientIndex.invoke(null, id);
-            if (index.isEmpty()) return null;
-            Object gun = api.gun.invoke(null, stack);
-            float ratio = api.heatRatio(gun, stack, api.data.invoke(index.get()));
-            return ratio < 0 ? null : new dev.arglasses.weapon.WeaponCapabilities.Heat(
-                    ratio, (boolean)api.overheat.invoke(gun, stack));
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
-            return null;
-        }
+    /** 热量和武器卡共享当前枪械字段，每刻至多读取一次真实温度。 */
+    public static Heat heat(LocalPlayer player, ItemStack stack) {
+        var api = Thermal.INSTANCE;
+        if (api == null || player == null) return null;
+        return HEAT.read(player.level(), player, player.tickCount, stack, () -> {
+            var weapon = WeaponReadout.taczWeapon(player, stack);
+            if (weapon == null || weapon.data() == null) return null;
+            try {
+                float ratio = api.heatRatio(weapon.gun(), stack, weapon.data());
+                return ratio < 0 ? null : new Heat(ratio, (boolean) api.overheat.invoke(weapon.gun(), stack));
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return null;
+            }
+        });
     }
 
     public static Reading read(LocalPlayer player, ItemStack stack, WeaponReadout.Ammo ammo, Identity cached) {
         var api = Api.INSTANCE;
-        if (api == null || ammo == null || ammo.nativeAmmo() == null) return null;
+        if (ammo == null || !ammo.gun() || !OptionalHosts.tacz()) return null;
+        if (api == null) return basic(player,stack,ammo);
         try {
             var counters = ammo.nativeAmmo();
-            Object gun = api.gun.invoke(null, stack);
-            if (gun == null || !counters.weapon().equals(api.id.invoke(gun, stack))) return null;
-            var index = (Optional<?>) api.clientIndex.invoke(null, counters.weapon());
-            var display = (Optional<?>) api.display.invoke(null, stack);
-            if (index.isEmpty() || display.isEmpty()) return null;
-            var data = api.data.invoke(index.get());
+            var weapon = WeaponReadout.taczWeapon(player, stack);
+            var actor = WeaponReadout.taczActor(player);
+            if (weapon == null || weapon.data() == null
+                    || counters != null && !counters.weapon().equals(weapon.id())) return null;
+            if (actor == null) return basic(player,stack,ammo);
+            var gun = weapon.gun();
+            var data = weapon.data();
             var reloadData = api.reloadData.invoke(data);
-            Object operator = api.operator.invoke(null, player);
-            boolean infinite = (boolean) api.infinite.invoke(reloadData) || !(boolean) api.needsAmmo.invoke(operator);
-            boolean heat = (boolean)api.hasHeat.invoke(data) && (boolean)api.overheat.invoke(gun, stack);
-            float heatRatio = api.heatRatio(gun, stack, data);
-            Identity identity = cached == null ? api.identity(stack, gun, display.get()) : cached;
+            boolean infinite = (boolean) api.infinite.invoke(reloadData) || !(boolean) api.needsAmmo.invoke(actor.operator());
+            var thermal = heat(player, stack);
+            boolean heat = thermal != null && thermal.locked();
+            float heatRatio = thermal == null ? -1 : thermal.ratio();
+            Identity identity = cached;
+            if (identity == null) {
+                var display = (Optional<?>) api.display.invoke(null, stack);
+                identity = api.identity(stack, gun, display.orElse(null));
+            }
             String phase = null;
             long remaining = -1;
             float fraction = -1;
             if (ammo.reloading()) {
-                var reload = api.reloadState.invoke(operator);
-                if (reload != null && api.stateType.invoke(reload) instanceof Enum<?> state
-                        && !state.name().equals("NOT_RELOADING")) {
-                    phase = state.name();
+                var reload = actor.reload();
+                if (reload != null && actor.phase() != null && !actor.phase().equals("NOT_RELOADING")) {
+                    phase = actor.phase();
                     remaining = (long)api.countdown.invoke(reload);
                     // 仅对宿主声明的弹匣换弹推导填装进度，脚本、逐发与未知阶段保留真实倒计时。
                     if (api.script.invoke(data) == null && api.feedType.invoke(reloadData) instanceof Enum<?> type
@@ -122,65 +133,46 @@ public final class TaczPanelSource {
                     }
                 }
             }
-            return new Reading(identity, ammo.amount(), counters.capacity(), counters.reserve(), infinite,
-                    ammo.mode(), heat, ammo.scoped(), ammo.magnification(), phase, remaining, fraction, heatRatio, (boolean)api.inventoryFeed.invoke(gun, stack));
+            return new Reading(identity, ammo.amount(), counters == null ? -1 : counters.capacity(),
+                    counters == null ? -1 : counters.reserve(), infinite,
+                    ammo.mode(), heat, ammo.scoped(), ammo.magnification(), phase, remaining, fraction, heatRatio, weapon.inventoryFeed(),TaczAddonLaser.read(player,stack));
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
-            return null;
+            return basic(player,stack,ammo);
         }
     }
 
-    private static final class Api {
-        static final Api INSTANCE = bind();
-        private final Method gun, id, clientIndex, display, data, reloadData, infinite, needsAmmo, reloadState;
-        private final Method stateType, countdown, feedType, feed, empty, tactical, hasHeat, overheat, script;
-        private final Method hudTexture, attachmentId, attachmentIndex, attachmentName;
-        private final Method getHeatData, getHeatMax, getGunHeat, hasGunHeat, inventoryFeed;
-        private final Object[] types;
+    /** 独立保留宿主提供的基础信息，配件解析失败不会中断弹量绘制。 */
+    private static Reading basic(LocalPlayer player, ItemStack stack, WeaponReadout.Ammo ammo) {
+        var weapon = WeaponReadout.taczWeapon(player,stack);
+        if (weapon == null) return null;
+        var counts = ammo.nativeAmmo();
+        var actor = WeaponReadout.taczActor(player);
+        return new Reading(new Identity(stack.getHoverName(),null,List.of()),ammo.amount(),
+                counts == null ? -1 : counts.capacity(),counts == null ? -1 : counts.reserve(),
+                false,ammo.mode(),false,ammo.scoped(),ammo.magnification(),
+                actor != null && actor.reloading() ? actor.phase() : null,-1,-1,-1,weapon.inventoryFeed(),TaczAddonLaser.read(player,stack));
+    }
 
-        private Api() throws ReflectiveOperationException {
-            var gunType = type("api.item.IGun");
-            var api = type("api.TimelessAPI");
-            var playerApi = type("api.entity.IGunOperator");
-            var gunData = type("resource.pojo.data.gun.GunData");
-            var attachment = type("api.item.attachment.AttachmentType");
-            gun = gunType.getMethod("getIGunOrNull", ItemStack.class);
-            id = gunType.getMethod("getGunId", ItemStack.class);
-            attachmentId = gunType.getMethod("getAttachmentId", ItemStack.class, attachment);
-            types = attachment.getEnumConstants();
-            clientIndex = api.getMethod("getClientGunIndex", ResourceLocation.class);
-            display = api.getMethod("getGunDisplay", ItemStack.class);
-            data = type("client.resource.index.ClientGunIndex").getMethod("getGunData");
-            reloadData = gunData.getMethod("getReloadData");
-            hasHeat = gunData.getMethod("hasHeatData");
-            getHeatData = gunData.getMethod("getHeatData");
+    /** 与配件及填装计时独立绑定，每种宿主只检查一次。 */
+    private static final class Thermal {
+        static final Thermal INSTANCE = bind();
+        private final Method getHeatData, getHeatMax, getGunHeat, hasGunHeat, overheat;
+        private Thermal() throws ReflectiveOperationException {
+            var gunType = Api.type("api.item.IGun");
+            getHeatData = Api.type("resource.pojo.data.gun.GunData").getMethod("getHeatData");
             getHeatMax = getHeatData.getReturnType().getMethod("getHeatMax");
             getGunHeat = gunType.getMethod("getHeatAmount", ItemStack.class);
             hasGunHeat = gunType.getMethod("hasHeatData", ItemStack.class);
-            inventoryFeed = gunType.getMethod("useInventoryAmmo", ItemStack.class);
-            script = gunData.getMethod("getScript");
             overheat = gunType.getMethod("isOverheatLocked", ItemStack.class);
-            var reloadType = reloadData.getReturnType();
-            infinite = reloadType.getMethod("isInfinite");
-            feedType = reloadType.getMethod("getType");
-            feed = reloadType.getMethod("getFeed");
-            empty = feed.getReturnType().getMethod("getEmptyTime");
-            tactical = feed.getReturnType().getMethod("getTacticalTime");
-            operator = playerApi.getMethod("fromLivingEntity", LivingEntity.class);
-            needsAmmo = playerApi.getMethod("needCheckAmmo");
-            reloadState = playerApi.getMethod("getSynReloadState");
-            stateType = reloadState.getReturnType().getMethod("getStateType");
-            countdown = reloadState.getReturnType().getMethod("getCountDown");
-            hudTexture = type("client.resource.GunDisplayInstance").getMethod("getHUDTexture");
-            attachmentIndex = api.getMethod("getClientAttachmentIndex", ResourceLocation.class);
-            attachmentName = type("client.resource.index.ClientAttachmentIndex").getMethod("getName");
         }
-
-        private final Method operator;
-
-        private static Class<?> type(String path) throws ClassNotFoundException {
-            return Class.forName("com.tacz.guns." + path, false, TaczPanelSource.class.getClassLoader());
+        private static Thermal bind() {
+            if (!OptionalHosts.tacz()) return null;
+            try { return new Thermal(); }
+            catch (ReflectiveOperationException | LinkageError error) {
+                com.mojang.logging.LogUtils.getLogger().warn("TaCZ heat API unavailable",error);
+                return null;
+            }
         }
-
         /** 宿主热量的比例。没有热量模块时不创建热条。 */
         private float heatRatio(Object gun, ItemStack stack, Object data) throws ReflectiveOperationException {
             if (!(boolean)hasGunHeat.invoke(gun, stack)) return -1;
@@ -192,11 +184,48 @@ public final class TaczPanelSource {
                     ? Math.clamp(heat / max, 0, 1) : -1;
         }
 
+    }
+
+    private static final class Api {
+        static final Api INSTANCE = bind();
+        private final Method display, reloadData, infinite, needsAmmo;
+        private final Method countdown, feedType, feed, empty, tactical, script;
+        private final Method hudTexture, attachmentId, attachmentIndex, attachmentName;
+        private final Object[] types;
+
+        private Api() throws ReflectiveOperationException {
+            var gunType = type("api.item.IGun");
+            var api = type("api.TimelessAPI");
+            var playerApi = type("api.entity.IGunOperator");
+            var gunData = type("resource.pojo.data.gun.GunData");
+            var attachment = type("api.item.attachment.AttachmentType");
+            attachmentId = gunType.getMethod("getAttachmentId", ItemStack.class, attachment);
+            types = attachment.getEnumConstants();
+            display = api.getMethod("getGunDisplay", ItemStack.class);
+            reloadData = gunData.getMethod("getReloadData");
+            script = gunData.getMethod("getScript");
+            var reloadType = reloadData.getReturnType();
+            infinite = reloadType.getMethod("isInfinite");
+            feedType = reloadType.getMethod("getType");
+            feed = reloadType.getMethod("getFeed");
+            empty = feed.getReturnType().getMethod("getEmptyTime");
+            tactical = feed.getReturnType().getMethod("getTacticalTime");
+            needsAmmo = playerApi.getMethod("needCheckAmmo");
+            countdown = playerApi.getMethod("getSynReloadState").getReturnType().getMethod("getCountDown");
+            hudTexture = type("client.resource.GunDisplayInstance").getMethod("getHUDTexture");
+            attachmentIndex = api.getMethod("getClientAttachmentIndex", ResourceLocation.class);
+            attachmentName = type("client.resource.index.ClientAttachmentIndex").getMethod("getName");
+        }
+
+        private static Class<?> type(String path) throws ClassNotFoundException {
+            return Class.forName("com.tacz.guns." + path, false, TaczPanelSource.class.getClassLoader());
+        }
+
         private Identity identity(ItemStack stack, Object gun, Object display) {
             ResourceLocation icon = null;
             var attachments = new ArrayList<Component>(6);
             try {
-                if (hudTexture.invoke(display) instanceof ResourceLocation location
+                if (display != null && hudTexture.invoke(display) instanceof ResourceLocation location
                         && Minecraft.getInstance().getResourceManager().getResource(location).isPresent()) icon = location;
                 for (Object kind : types) {
                     if (((Enum<?>)kind).name().equals("NONE")) continue;
@@ -212,8 +241,7 @@ public final class TaczPanelSource {
         }
 
         private static Api bind() {
-            var installed = ModList.get().getModContainerById("tacz");
-            if (installed.isEmpty() || !installed.get().getModInfo().getVersion().toString().equals("1.2.0")) return null;
+            if (!OptionalHosts.tacz()) return null;
             try { return new Api(); }
             catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
                 com.mojang.logging.LogUtils.getLogger().warn("ARGlasses 无法绑定 TaCZ 1.2.0 武器面板接口", unavailable);

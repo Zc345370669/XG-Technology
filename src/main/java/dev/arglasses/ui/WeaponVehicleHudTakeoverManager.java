@@ -76,6 +76,11 @@ final class WeaponVehicleHudTakeoverManager {
         return true;
     }
 
+    /** 已在宿主回调内绘制的替代层可立即提交，其余层继续使用延后消费凭据。 */
+    boolean replaceNow(Element element, Source source, Object graphics, Object owner, BooleanSupplier draw) {
+        return replace(element, source, graphics, owner, draw) && consume(element, source, graphics, owner);
+    }
+
     boolean consume(Element element, Source source, Object graphics, Object owner) {
         var token = submitted.get(element);
         if (token == null || token.source != source || token.graphics != graphics || token.owner != owner) return false;

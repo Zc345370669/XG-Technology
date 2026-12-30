@@ -30,7 +30,9 @@ final class TakeoverScreen extends ConsoleScreen {
         int y=top+panelHeight-24;
         addRenderableWidget(Button.builder(Component.translatable("takeover.arglasses.diagnostics"),
                 button->minecraft.setScreen(new TakeoverDiagnostics(this, ClientEvents.takeoverDiagnostics())))
-                .bounds(left+7,y-21,Math.min(panelWidth-14,148),18).build());
+                .bounds(left+7,y-21,Math.min(panelWidth/2-10,148),18).build());
+        addRenderableWidget(Button.builder(Component.translatable("takeover.arglasses.restore"),
+                button->draft.restoreBasicHud()).bounds(left+panelWidth/2+2,y-21,panelWidth/2-10,18).build());
         addRenderableWidget(Button.builder(VehicleHud.key("edit"),b->minecraft.setScreen(new VehicleEditor(this,draft)))
                 .bounds(left+7,y,Math.min(126,panelWidth/2-10),19).build());
         addRenderableWidget(Button.builder(Component.translatable("layout.arglasses.save"),b->{

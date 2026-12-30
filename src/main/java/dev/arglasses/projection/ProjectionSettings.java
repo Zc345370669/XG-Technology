@@ -97,6 +97,19 @@ public final class ProjectionSettings {
     public float manualLight = 1, motionStrength = .75f, damping = 13;
     public float panelBackground = .35f, panelBorder = .65f, infoAlpha = .93f;
     public float slotBackground = .18f, lightLines = .47f, warningAlpha = .93f;
+    /** 阶段 39 默认纯净全息式；两套风格共用同一布局与物理通道。 */
+    public HudStyle hudStyle = HudStyle.PURE;
+    private final java.util.EnumMap<HudStyle.Part,HudStyle.Choice> styleChoices = new java.util.EnumMap<>(HudStyle.Part.class);
+
+    public HudStyle.Choice skinChoice(HudStyle.Part part) { return styleChoices.getOrDefault(part,HudStyle.Choice.GLOBAL); }
+    public HudStyle skin(HudStyle.Part part) {
+        return switch (skinChoice(part)) { case GLOBAL -> hudStyle; case PURE -> HudStyle.PURE; case ARMOR -> HudStyle.ARMOR; };
+    }
+    public void skinChoice(HudStyle.Part part,HudStyle.Choice choice) {
+        if (choice==HudStyle.Choice.GLOBAL) styleChoices.remove(part); else styleChoices.put(part,choice);
+    }
+
+    public dev.arglasses.physics.GravityMode gravityMode = dev.arglasses.physics.GravityMode.AUTO;
 
     public float intensity = 1;
     public float hotbarDepth = 2.5f;
@@ -131,12 +144,20 @@ public final class ProjectionSettings {
     public int scanVisualDensity = 2;
     public int bagTransparencyLayers = 2;
     public boolean backpackDebug;
+    public enum JeIView { AUTO, NORMAL, LARGE }
+    public JeIView jeiView = JeIView.AUTO;
     public final YsmProfiles ysmProfiles = new YsmProfiles();
 
     public YsmFit ysmFit(String model, dev.arglasses.equipment.GlassesKind kind) {
         var match = ysmProfiles.find(model, kind);
         if (match == null && !model.isEmpty()) match = ysmProfiles.find(YsmProfiles.DEFAULT, kind);
         return match != null ? match : ysmLegacyFit();
+    }
+
+    /** 已经手动对齐的旧档案优先，双眼自动挂点只用于默认佩戴值。 */
+    public boolean ysmHasCalibration(String model, dev.arglasses.equipment.GlassesKind kind) {
+        return ysmProfiles.find(model, kind) != null || ysmProfiles.find(YsmProfiles.DEFAULT, kind) != null
+                || ysmX != 0 || ysmY != .16f || ysmZ != -.24f || ysmPitch != 0 || ysmYaw != 0 || ysmRoll != 0 || ysmScale != .55f;
     }
 
     private YsmFit legacyFit;
@@ -197,6 +218,17 @@ public final class ProjectionSettings {
     public int interval() { return quality == Quality.CUSTOM ? customInterval : quality.interval; }
     public boolean effect(Effect effect) { return effects.contains(effect) && intensity > 0; }
 
+    /** 仅恢复基础 HUD 的接管与显示开关，保留空间变换和样式。 */
+    public void restoreBasicHud() {
+        enabled.addAll(EnumSet.allOf(Feature.class));
+        ownership.clear();
+        display.restoreSmart();
+        for (var toggle : dev.arglasses.vehicle.TakeoverSettings.Toggle.values())
+            if (!takeover.enabled(toggle)) takeover.flip(toggle);
+        ammoNumbers=true;
+        weapon.expanded=true;
+    }
+
     public void resetAppearance() {
         var defaults = new ProjectionSettings();
         startupAnimation = defaults.startupAnimation;
@@ -206,6 +238,10 @@ public final class ProjectionSettings {
         lightAdaptation = defaults.lightAdaptation;
         lightResponse = defaults.lightResponse;
         themeAccent = defaults.themeAccent;
+        hudStyle = defaults.hudStyle;
+        styleChoices.clear();
+        gravityMode = defaults.gravityMode;
+        dev.arglasses.physics.GravityMode.active(gravityMode);
         themeOpacity = defaults.themeOpacity;
         themeGlow = defaults.themeGlow;
         themeSpeed = defaults.themeSpeed;
@@ -225,6 +261,11 @@ public final class ProjectionSettings {
         Properties data = new Properties();
         try (Reader reader = Files.newBufferedReader(path)) {
             data.load(reader);
+        }
+        if (!data.containsKey("hud.schema") || "1".equals(data.getProperty("hud.schema"))) {
+            for (var toggle : dev.arglasses.vehicle.TakeoverSettings.Toggle.values())
+                data.putIfAbsent("takeover."+dev.arglasses.vehicle.TakeoverSettings.id(toggle),"true");
+            data.putIfAbsent("ammo.numbers","true");
         }
         settings.display.load(data);
         settings.hoverFeedback = flag(data, "interaction.enabled");
@@ -266,6 +307,12 @@ public final class ProjectionSettings {
         settings.slotBackground = value(data, "material.slot", .18f, 0, 1);
         settings.lightLines = value(data, "material.lines", .47f, 0, 1);
         settings.warningAlpha = value(data, "material.warning", .93f, 0, 1);
+        settings.hudStyle = HudStyle.parse(data.getProperty("hud.style", HudStyle.PURE.id()));
+        for (var part:HudStyle.Part.values()) settings.skinChoice(part,
+                HudStyle.Choice.parse(data.getProperty("hud.style."+part.id(),"global")));
+        settings.gravityMode = dev.arglasses.physics.GravityMode.parse(
+                data.getProperty("ballistic.gravity_mode", dev.arglasses.physics.GravityMode.AUTO.id()));
+        dev.arglasses.physics.GravityMode.active(settings.gravityMode);
         settings.quality = choice(data, "quality", Quality.HIGH);
         settings.geometry = choice(data, "space.geometry", Geometry.FULL);
         settings.parallax = choice(data, "space.parallax_preset", Parallax.HIGH);
@@ -328,6 +375,7 @@ public final class ProjectionSettings {
         settings.bagTransparencyLayers = Math.round(value(data, "bag.transparent_layers", 2, 1, 3));
         settings.backpackDebug = Boolean.parseBoolean(data.getProperty("gear.debug", "false"));
         settings.ysmProfiles.read(data);
+        settings.jeiView = choice(data,"jei.view",JeIView.AUTO);
         settings.ysmPreviewScale = value(data, "ysm.preview_scale", 1, .35f, 1.45f);
         settings.ysmX = value(data, "ysm.x", 0, -.65f, .65f);
         settings.ysmY = value(data, "ysm.y", .16f, -.65f, .65f);
@@ -457,6 +505,9 @@ public final class ProjectionSettings {
         data.setProperty("material.slot", Float.toString(slotBackground));
         data.setProperty("material.lines", Float.toString(lightLines));
         data.setProperty("material.warning", Float.toString(warningAlpha));
+        data.setProperty("hud.style", hudStyle.id());
+        for (var part:HudStyle.Part.values()) data.setProperty("hud.style."+part.id(),skinChoice(part).id());
+        data.setProperty("ballistic.gravity_mode", gravityMode.id());
         data.setProperty("quality", quality.name());
         for (Effect effect : Effect.values()) data.setProperty(key("effect", effect), Boolean.toString(effects.contains(effect)));
         for (Feature feature : Feature.values()) {
@@ -506,6 +557,7 @@ public final class ProjectionSettings {
         data.setProperty("bag.transparent_layers", Integer.toString(bagTransparencyLayers));
         data.setProperty("gear.debug", Boolean.toString(backpackDebug));
         ysmProfiles.write(data);
+        data.setProperty("jei.view",jeiView.name());
         data.setProperty("ysm.preview_scale", Float.toString(ysmPreviewScale));
         data.setProperty("ysm.x", Float.toString(ysmX));
         data.setProperty("ysm.y", Float.toString(ysmY));
@@ -553,6 +605,7 @@ public final class ProjectionSettings {
         data.setProperty("ammo.animation",Boolean.toString(ammoAnimation));
         weapon.save(data);
         ammo.save(data);
+        data.setProperty("hud.schema","2");
         takeover.save(data);
         data.setProperty("scan.panel_scale", String.valueOf(scanPanelScale));
         data.setProperty("scan.panel_offset", String.valueOf(scanPanelOffset));

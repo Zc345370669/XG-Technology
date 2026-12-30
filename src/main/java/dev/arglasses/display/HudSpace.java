@@ -30,7 +30,7 @@ import org.joml.Vector4f;
 public final class HudSpace {
     private static final float FOCAL = 375;
     private final HudModule[] priority = HudModule.VALUES.clone();
-    private final Rectangle[] occupied = new Rectangle[HudModule.VALUES.length + 3];
+    private final Rectangle[] occupied = new Rectangle[HudModule.VALUES.length + 12];
     private ProjectionSettings orderedBy;
     private long now, lightAt;
     private final ProjectionStartup startup = new ProjectionStartup();
@@ -40,11 +40,12 @@ public final class HudSpace {
 
     private static final class State {
         final SpatialMotion spring = new SpatialMotion();
+        final SpatialAvoidance.Solver layout = new SpatialAvoidance.Solver();
         float anchorX, anchorY, x, y;
         boolean placed;
         SpatialPlane plane;
         LayoutSettings.Transform style;
-        float alpha, opening;
+        float alpha, opening, sceneAlpha=1;
         SpatialAvoidance.Decision avoid = SpatialAvoidance.CLEAR;
         long releaseAt;
     }
@@ -57,6 +58,10 @@ public final class HudSpace {
     }
 
     private final EnumMap<HudModule, State> states = new EnumMap<>(HudModule.class);
+    private final java.util.Map<String,External> external=new java.util.HashMap<>();
+    private record External(Rectangle bounds,SpatialAvoidance.Decision target,float x,float y,float fade,long frame,long hold,
+                            boolean important,SpatialAvoidance.Solver solver) {}
+    private final Rectangle[] fixed=new Rectangle[10];
     private final Vector4f projected = new Vector4f();
     private Rectangle target, interaction;
     private long last;
@@ -81,9 +86,11 @@ public final class HudSpace {
                 state.placed = false;
                 state.releaseAt = 0;
                 state.avoid = SpatialAvoidance.CLEAR;
+                state.layout.reset();
                 state.spring.reset(0);
             }
             lightAt = 0;
+            if(!visible) external.clear();
         } else {
             dx = Math.clamp(Mth.wrapDegrees(nextYaw - cameraYaw) / dt * -.054f, -13, 13);
             dy = Math.clamp((nextPitch - cameraPitch) / dt * -.045f, -10, 10);
@@ -157,6 +164,44 @@ public final class HudSpace {
         return new Rectangle(cx * (1 + ndc.x), cy * (1 + ndc.y), cx * ndc.halfWidth, cy * ndc.halfHeight);
     }
 
+    /** 非原版模块复用同一实体、方块和镜面实测边界。上一帧面板只短期占位。 */
+    public SpatialAvoidance.Decision external(String id,GuiGraphics g,Rectangle bounds,ProjectionSettings options,boolean high) {
+        var mc=Minecraft.getInstance();
+        if(!active || mc.screen!=null || !options.spatialAvoidance
+                || !dev.arglasses.core.smart.SmartSettings.AVOID.get()) return SpatialAvoidance.CLEAR;
+        float w=g.guiWidth(),h=g.guiHeight();
+        int n=fixed(mc,w,h,fixed);
+        for(var entry:external.entrySet()) {
+            if(n>=fixed.length || entry.getKey().equals(id) || now-entry.getValue().frame>140) continue;
+            if(entry.getKey().equals("ammo") && entry.getValue().fade<.64f) fixed[n++]=entry.getValue().bounds;
+        }
+        var old=external.get(id);
+        if(old!=null && old.frame==now) return new SpatialAvoidance.Decision(old.x,old.y,old.fade);
+        var previous=old==null?SpatialAvoidance.CLEAR:old.target;
+        var solver=old==null?new SpatialAvoidance.Solver():old.solver;
+        long started=dev.arglasses.core.scheduler.MapPerformance.profiling()?System.nanoTime():0;
+        var target=solver.resolve(bounds,fixed,n,w,h,options.avoidDistance,previous,old!=null&&now<old.hold,high);
+        dev.arglasses.core.scheduler.MapPerformance.hud(started);
+        float gain=1-(float)Math.exp(-dt*13);
+        float x=Mth.lerp(gain,old==null?0:old.x,target.x());
+        float y=Mth.lerp(gain,old==null?0:old.y,target.y());
+        float fade=Mth.lerp(gain,old==null?0:old.fade,target.fade());
+        long hold=target.equals(previous)&&old!=null?old.hold:now+options.avoidHoldMillis;
+        external.put(id,new External(bounds.move(x,y),target,x,y,fade,now,hold,high,solver));
+        return new SpatialAvoidance.Decision(x,y,fade);
+    }
+
+    private int fixed(Minecraft mc,float w,float h,Rectangle[] boxes) {
+        int count=0;
+        boxes[count++]=new Rectangle(w/2,h/2,13,12);
+        if(target!=null) boxes[count++]=screen(target,w/2,h/2);
+        if(interaction!=null) boxes[count++]=screen(interaction,w/2,h/2);
+        var optic=dev.arglasses.client.optic.OpticHud.view(mc).covered();
+        if(optic!=null && optic.area()<.8f) boxes[count++]=new Rectangle((optic.left()+optic.right())*w/2,
+                (optic.top()+optic.bottom())*h/2,(optic.right()-optic.left())*w/2,(optic.bottom()-optic.top())*h/2);
+        return count;
+    }
+
     public void resetTarget() { target = interaction = null; }
 
     public void prepare(GuiGraphics g, LayoutSettings.Layout layout, ProjectionSettings options,
@@ -168,11 +213,12 @@ public final class HudSpace {
                     .thenComparingInt(HudModule::ordinal));
             orderedBy = options;
         }
-        int fixed = 0;
-        occupied[fixed++] = new Rectangle(cx, cy, 18, 16);
-        if (target != null) occupied[fixed++] = screen(target, cx, cy);
-        if (interaction != null) occupied[fixed++] = screen(interaction, cx, cy);
-        int count = fixed;
+        boolean avoidEnabled=options.spatialAvoidance && dev.arglasses.core.smart.SmartSettings.AVOID.get();
+        int count=avoidEnabled?fixed(Minecraft.getInstance(),width,height,occupied):0;
+        if(avoidEnabled) for(var other:external.values())
+            if(count<fixed.length && other.important && now-other.frame<140 && other.fade<.64f) occupied[count++]=other.bounds;
+        long solveNanos=0;
+        boolean profile=dev.arglasses.core.scheduler.MapPerformance.profiling();
         for (var module : priority) {
             var s = states.get(module);
             var style = layout.get(module.element);
@@ -201,9 +247,11 @@ public final class HudSpace {
             var box = new Rectangle(goalX, goalY, (observed == null ? module.width / 2f : observed.halfWidth) * style.scale() * size,
                     (observed == null ? module.height / 2f : observed.halfHeight) * style.scale() * size);
             var avoid = SpatialAvoidance.CLEAR;
-            if (options.spatialAvoidance && !stable && shown && module != HudModule.HOTBAR) {
-                avoid = SpatialAvoidance.choose(box, occupied, count, width, height, options.avoidDistance,
+            if (avoidEnabled && !stable && shown && module != HudModule.HOTBAR) {
+                long begin=profile?System.nanoTime():0;
+                avoid = s.layout.resolve(box, occupied, count, width, height, options.avoidDistance,
                         s.avoid, now < s.releaseAt, options.priority(module.feature, module.priority) >= 80);
+                if(profile) solveNanos+=System.nanoTime()-begin;
                 if (!avoid.equals(s.avoid)) s.releaseAt = now + options.avoidHoldMillis;
             }
             s.avoid = avoid;
@@ -239,7 +287,8 @@ public final class HudSpace {
             s.y = goalY + motion.y + motion.slideY + (module.steady() ? 0 : open * 3);
             float combatAlpha = module == HudModule.XP || module == HudModule.NAVIGATION ? 1 - focus * .40f
                     : module.primaryCombat() ? .90f + focus * .10f : 1;
-            s.alpha = motion.visibility * (1 - motion.avoidance) * combatAlpha * boot;
+            s.sceneAlpha=EnvironmentLight.blend(s.sceneAlpha,dev.arglasses.ui.SmartCore.visibility(module),dt,7f);
+            s.alpha = motion.visibility * (1 - motion.avoidance) * combatAlpha * boot * s.sceneAlpha;
             float retreat = options.priority(module.feature, module.priority) < 80 ? motion.avoidance * .10f + focus * .025f : 0;
             float strength = style.perspective();
             if (goalX + box.halfWidth < -32 || goalX - box.halfWidth > width + 32
@@ -262,8 +311,9 @@ public final class HudSpace {
                         width, height, 3, boundaryVertex);
             }
             // 快捷栏通常固定在视口底部，与 HUD 的可操作位置一致；上方资源条应优先绕开它。
-            if (shown && !module.steady() && avoid.fade() < .7f) occupied[count++] = box.move(avoid.x(), avoid.y());
+            if (avoidEnabled && shown && !module.steady() && avoid.fade() < .7f) occupied[count++] = box.move(avoid.x(), avoid.y());
         }
+        if(profile) dev.arglasses.core.scheduler.MapPerformance.hudNanos(solveNanos);
     }
 
     public boolean ready(HudModule module) { return states.get(module).placed; }

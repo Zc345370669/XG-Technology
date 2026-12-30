@@ -89,6 +89,8 @@ public final class Targets {
     private static int opticTicks;
     private static final ScanTimeline TIMELINE = new ScanTimeline();
     private static SurfaceSweep sweep;
+    private static long scanSequence, pendingSequence, pendingUntil;
+    private static net.minecraft.client.multiplayer.ClientLevel requestedWorld;
     private static Surface surface;
 
     private Targets() {}
@@ -104,17 +106,38 @@ public final class Targets {
         sweep = null;
         aimAt = tick = 0;
         TIMELINE.reset();
+        pendingSequence=0;
+        requestedWorld=null;
     }
 
     public enum Start { STARTED, INVALID_SURFACE, COOLDOWN }
 
     public static Start start(Minecraft mc, ProjectionSettings config, boolean remote) {
-        if (!TIMELINE.ready(tick,sweep!=null)) return Start.COOLDOWN;
-        var next = SurfaceSweep.from(mc,config,remote);
-        if (next == null) return Start.INVALID_SURFACE;
+        if (!TIMELINE.ready(tick,sweep!=null) || pendingSequence!=0 && tick < pendingUntil) return Start.COOLDOWN;
+        if (remote && !SurfaceSweep.aim(mc, config).valid()) return Start.INVALID_SURFACE;
+        if (mc.getConnection() == null) return Start.INVALID_SURFACE;
+        pendingSequence=++scanSequence;
+        pendingUntil=tick+25;
+        requestedWorld=mc.level;
+        net.neoforged.neoforge.network.PacketDistributor.sendToServer(new PulseNetwork.Request(remote, pendingSequence));
+        return Start.STARTED;
+    }
+
+    public static void receive(PulseNetwork.Reply reply, Minecraft mc, ProjectionSettings config) {
+        if (pendingSequence != reply.sequence() || mc.level == null || mc.level != requestedWorld
+                || !mc.level.dimension().location().equals(reply.dimension())) return;
+        pendingSequence=0;
+        requestedWorld=null;
+        if (mc.player == null || mc.screen != null || !dev.arglasses.equipment.Equipment.canEquip(
+                dev.arglasses.equipment.Equipment.worn(mc.player))) return;
+        var next=reply.status()==PulseNetwork.Status.APPROVED ? SurfaceSweep.fromApproved(mc,config,reply) : null;
+        if (next == null) {
+            mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable(reply.status()==PulseNetwork.Status.COOLDOWN
+                    ? "scan.arglasses.cooldown" : "scan.arglasses.invalid_surface"), true);
+            return;
+        }
         sweep=next;
         TIMELINE.started(tick,config.scanCooldown);
-        return Start.STARTED;
     }
 
     public static SurfaceSweep sweep() { return sweep; }
@@ -224,9 +247,13 @@ public final class Targets {
                     .14f);
             direct = hit == null ? null : hit.getEntity();
         }
-        sight = direct != null && config.scanKinds.contains(kind(direct)) ? observe(mc, direct, true) : null;
-        if (direct instanceof LivingEntity && assistable(direct)) {
-            aim = observe(mc, direct, true);
+        Kind directKind = direct == null ? null : kind(direct);
+        boolean displaySight = directKind != null && config.scanKinds.contains(directKind);
+        boolean trackAim = direct instanceof LivingEntity && assistable(direct);
+        var directObservation = displaySight || trackAim ? observe(mc, direct, true, directKind) : null;
+        sight = displaySight ? directObservation : null;
+        if (trackAim) {
+            aim = directObservation;
             aimAt = tick;
         } else if (aim != null) {
             if (tick - aimAt > 5 || !valid(mc, aim.entity) || aim.entity.getEyePosition()
@@ -352,9 +379,13 @@ public final class Targets {
     }
 
     private static Observation observe(Minecraft mc, Entity entity, boolean seen) {
+        return observe(mc, entity, seen, null);
+    }
+
+    private static Observation observe(Minecraft mc, Entity entity, boolean seen, Kind knownKind) {
         var entry = cache.get(entity.getId());
         if (entry == null || entry.entity != entity) {
-            entry = new Observation(entity, kind(entity));
+            entry = new Observation(entity, knownKind == null ? kind(entity) : knownKind);
             if (cache.size() < MAX_CACHE) cache.put(entity.getId(), entry);
         }
         if (entry.sampled != tick) {

@@ -7,9 +7,9 @@ import java.util.Properties;
 /** 武器面板选项独立保存，沿用旧弹药组件的位置和布局文件。 */
 public final class WeaponPanelOptions {
     public enum Aim { FADE, SHRINK, AVOID, HOST }
-    public enum Field { NAME, ICON, AMMO, RESERVE, MODE, RELOAD, WARNING, ATTACHMENTS, BALLISTICS }
+    public enum Field { NAME, ICON, AMMO, MODE, RELOAD, WARNING, ATTACHMENTS, BALLISTICS }
     public Aim aim = Aim.AVOID;
-    public boolean expanded;
+    public boolean expanded = true;
     public final EnumSet<Field> fields = EnumSet.allOf(Field.class);
     public float separation = 1, walls = .7f, speed = 1;
     public int edgeColor = 0xffffff;
@@ -21,7 +21,7 @@ public final class WeaponPanelOptions {
     }
 
     public void load(Properties data) {
-        expanded = Boolean.parseBoolean(data.getProperty("weapon.expanded", "false"));
+        expanded = Boolean.parseBoolean(data.getProperty("weapon.expanded", "true"));
         try { aim = Aim.valueOf(data.getProperty("weapon.aim", "AVOID")); }
         catch (IllegalArgumentException invalid) { aim = Aim.AVOID; }
         for (var field : Field.values()) {

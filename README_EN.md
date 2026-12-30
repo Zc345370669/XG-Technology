@@ -1,29 +1,20 @@
-<p align="center"><img src="art/branding/xg-technology-512.png" width="128" height="128" alt="Official XG Technology emblem"></p>
+# XG Technology v0.22.1-survey-alpha · Stage 42 CP10
+Development paused at CP10. Alpha test build for Minecraft 1.21.1, NeoForge 21.1.235 and Java 21. Back up your saves. Install the same [CP10 JAR](https://github.com/Zc345370669/XG-Technology/raw/refs/heads/builds/release/XGTechnology_v0.22.1-survey-alpha.jar) on both sides. The network protocol is fusion-12. [Test results and release limitations](CP10.md).
 
-# XG Technology · 瞎搞科技
+## Historical notes
 
-[简体中文](README.md)
 
-A Minecraft **1.21.1** mod for **NeoForge 21.1.235** and **Java 21**. This source tree is `v0.20.9-fusion-alpha`. The mod ID is `arglasses`.
 
-Wear an AR monocle or binocular visor to use configurable holographic HUDs. Deploy a mechanical recon bird for a live feed and three-stage target identification. The 3D map records surveyed terrain and provides waypoints and an embedded bird feed.
+- XG Storage tab inside the independent holographic inventory: multiple networks, container binding, unified search, real-container transfers, range/status, permissions and audit data.
+- Seven technologies use two columns of cards with −/+ controls. An advance costs **one TP**, which is refunded when a level is removed. XP is never spent by technology upgrades.
+- 2×2 and 3×3 crafting share one `CraftFlip` controller.
+- F8 map has a contextual recon-bird panel: follow, hover, fly-to, observe, recall.
+- HUD styles: **Pure holographic** (default) and **Tech armor**. Ammo stays borderless 3D.
+- Ballistic gravity modes: auto, vanilla, kinetic-structure; unreliable data hides the prediction.
+- The vanilla inventory UI and vanilla 2×2 crafting are not modified.
 
-## Build and install
+## Stage 39 continuation checkpoint
 
-```bash
-./gradlew clean build --stacktrace
-./gradlew test --stacktrace
-```
+The project stays on Minecraft 1.21.1, NeoForge 21.1.235, and XG version 0.20.13-fusion-alpha. Servers and clients require a matching build (protocol `fusion-11`). This checkpoint applies a server-side warehouse inventory journal, persistent container identities, and the two-column −/+ technology terminal. Verification, installation, and open items are listed in [WORK_CHECKPOINT.md](WORK_CHECKPOINT.md).
 
-Use `gradlew.bat` on Windows. Copy `build/libs/XGTechnology_v0.20.9-fusion-alpha.jar` to `mods/`. Use matching versions on the client and server.
-
-| Default key | Action |
-|---|---|
-| F8 | Hologram map |
-| O | Recon bird full-screen camera |
-| M | Toggle the floating camera feed |
-| Middle mouse / U | Command wheel / bird wheel |
-
-[Crafting recipes](RECIPE_GUIDE.md) · [Camera guide](BIRD_CAMERA_GUIDE.md) · [Identification settings](ENTITY_IDENTIFICATION_GUIDE.md) · [Development](DEVELOPMENT.md) · [Changelog](CHANGELOG.md) · [Known issues](KNOWN_ISSUES.md)
-
-[Noncommercial source-available license](LICENSE.txt) · [Copyright](COPYRIGHT.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+Press the inventory binding to enter transparent observation. Alt opens or closes inventory interaction. Storage opens inside the personal inventory panel. The G wheel opens the technology list directly.

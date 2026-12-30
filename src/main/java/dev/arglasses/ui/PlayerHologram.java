@@ -195,10 +195,10 @@ public final class PlayerHologram {
         var player = mc.player;
         int level = Upgrades.level(player, UpgradeModule.NAVIGATION);
         Transform style = ClientEvents.layout().get(Element.NAVIGATION);
-        if (level == 0 || !style.visible()) return;
+        if (!style.visible()) return;
         String direction = player.getDirection().name().substring(0, 1);
         var pos = player.blockPosition();
-        String details = level == 1 ? direction : direction + "   " + pos.getX() + "  " + pos.getY() + "  " + pos.getZ();
+        String details = level < 2 ? direction : direction + "   " + pos.getX() + "  " + pos.getY() + "  " + pos.getZ();
         if (level >= 3) details += "   " + mc.level.dimension().location().getPath();
         var waypoint = ClientEvents.display().waypoint();
         if (waypoint != null) {

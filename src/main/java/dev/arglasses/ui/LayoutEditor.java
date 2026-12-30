@@ -26,8 +26,8 @@ import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
 
 public final class LayoutEditor extends ConsoleScreen {
-    private static final String[] PROPERTIES = {"depth", "yaw", "scale", "opacity", "arc", "pitch", "roll", "perspective", "background", "border", "glow", "scan", "red", "green", "blue", "thickness", "parallax", "animation_strength"};
-    private static final float[] STEPS = {4, 5, 0.05f, 0.05f, 0.25f, 5, 5, 0.1f, 0.1f, 0.1f, 0.1f, 0.1f, 8, 8, 8, .15f, .1f, .1f};
+    private static final String[] PROPERTIES = {"depth", "yaw", "scale", "opacity", "arc", "pitch", "roll", "perspective", "background", "border", "glow", "scan", "red", "green", "blue", "thickness", "parallax", "animation_strength", "panel_width", "panel_height"};
+    private static final float[] STEPS = {4, 5, 0.05f, 0.05f, 0.25f, 5, 5, 0.1f, 0.1f, 0.1f, 0.1f, 0.1f, 8, 8, 8, .15f, .1f, .1f, 18, 18};
     private final Deque<Layout> undo = new ArrayDeque<>();
     private final Deque<Layout> redo = new ArrayDeque<>();
     private Layout layout;
@@ -72,47 +72,79 @@ public final class LayoutEditor extends ConsoleScreen {
             {Element.HOTBAR, Element.SLOT, Element.NAVIGATION, Element.CROSSHAIR, Element.RECON_CAMERA},
             {Element.HEALTH, Element.ARMOR, Element.FOOD, Element.XP, Element.AIR, Element.EFFECTS},
             {Element.SCANNER, Element.MOB_BARS, Element.BOSS, Element.DAMAGE, Element.TACTICAL, Element.KILL, Element.WARNING},
-            {Element.STORAGE, Element.AVATAR, Element.EQUIPMENT, Element.CRAFTING, Element.BAG_HOTBAR, Element.BAG_EFFECTS},
+            {Element.STORAGE, Element.AVATAR, Element.EQUIPMENT, Element.CRAFTING, Element.BAG_HOTBAR, Element.BAG_EFFECTS, Element.JEI},
             {Element.BALLISTIC, Element.LEAD, Element.ARTILLERY, Element.FLIGHT_TIME, Element.DROP_DISTANCE, Element.AMMO, Element.WEAPON_PANEL, Element.WEAPON_HEAT, Element.WEAPON_CHARGE, Element.FLIGHT_INSTRUMENTS},
             {Element.SCANNER, Element.SCAN_PULSE, Element.SCAN_OUTLINE},
             {Element.GEAR_HEAD, Element.GEAR_CHEST, Element.GEAR_LEGS, Element.GEAR_FEET, Element.GEAR_HAND}
     };
     private static final String[] CATEGORIES = {"inventory_group", "vitals_group", "combat_group", "backpack_group", "aim_group", "scan_group", "gear_group"};
-    private static int treeY(int index) { return 31 + index * 11; }
+    private record Row(Component text, int header, Element child, Preset preset) {}
+    private final java.util.List<Row> navigation = new java.util.ArrayList<>();
+    private int sidebar, scroll;
+    private boolean thumbDrag;
+    private double grab;
+    private static final int LINE = 12;
+    private int visibleRows() { return Math.max(1,(panelHeight-43)/LINE); }
+    private int limit() { return Math.max(0,navigation.size()-visibleRows()); }
+    private int track() { return visibleRows()*LINE; }
+    private int thumb() { return track()*visibleRows()/Math.max(visibleRows(),navigation.size()); }
+    private int thumbY() { return 19+(limit()==0 ? 0 : (track()-thumb())*scroll/limit()); }
+    private void scrub(double y) { scroll=Math.clamp((int)Math.round((y-19-grab)*limit()/Math.max(1,track()-thumb())),0,limit()); }
+    @Override protected void init() { super.init(); rebuildRows(); }
+
+    /** 按当前语言与子项缩进测量左栏。绘制、滚动与命中共享同一行列表。 */
+    private void rebuildRows() {
+        int measured=72;
+        navigation.clear();
+        for (int i=0;i<TREE.length;i++) {
+            var label=Component.translatable("layout.arglasses."+CATEGORIES[i]);
+            measured=Math.max(measured,font.width(label)+22);
+            navigation.add(new Row(Component.literal(i==category ? "− " : "+ ").append(label),i,null,null));
+            for (var child:TREE[i]) {
+                var title=Component.translatable("layout.arglasses."+child.name().toLowerCase(Locale.ROOT));
+                measured=Math.max(measured,font.width(title)+30);
+                if (i==category) navigation.add(new Row(title,-1,child,null));
+            }
+        }
+        for (var preset:Preset.values()) navigation.add(new Row(Component.translatable("preset.arglasses."+preset.name().toLowerCase(Locale.ROOT)),-1,null,preset));
+        navigation.add(new Row(Component.translatable("layout.arglasses.projection"),-1,null,null));
+        sidebar=Math.min(measured,panelWidth/3);
+        scroll=Math.clamp(scroll,0,limit());
+    }
+
+    @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical) {
+        if (vertical==0 || !hit(x-left,y-top,2,19,sidebar-2,track())) return false;
+        scroll=Math.clamp(scroll+(vertical<0 ? 1 : -1),0,limit());
+        return true;
+    }
     private int propertiesX() { return panelWidth - 89; }
-    private int canvasX() { return (73 + propertiesX()) / 2; }
+    private int canvasX() { return (sidebar + 1 + propertiesX()) / 2; }
     private int canvasY() { return (18 + panelHeight - 22) / 2; }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
         console(g);
         int right = propertiesX();
-        g.fill(left + 72, top + 18, left + 73, top + panelHeight - 21, 0xff204962);
+        g.fill(left + sidebar, top + 18, left + sidebar + 1, top + panelHeight - 21, 0xff204962);
         g.fill(left + right, top + 18, left + right + 1, top + panelHeight - 21, 0xff204962);
-        fittedText(g, Component.translatable("layout.arglasses." + CATEGORIES[category]), 5, 19, 54, TEXT);
-        text(g, Component.literal("›"), 63, 19, TEXT);
-        Element[] rowsInTree = TREE[category];
-        for (int i = 0; i < rowsInTree.length; i++) {
-            Element entry = rowsInTree[i];
-            int row = treeY(i);
-            if (selection.contains(entry)) g.fill(left + 3, top + row - 1, left + 70, top + row + 10, 0x88306379);
-            fittedText(g, Component.translatable("layout.arglasses." + entry.name().toLowerCase(Locale.ROOT)), 7,
-                    row, layout.group(entry)>0?52:61, selection.contains(entry) ? TEXT : MUTED);
-            int group = layout.group(entry);
-            if (group > 0) text(g, Component.literal(Integer.toString(group)), 62, row, 0xffbfe894);
+        for (int i=scroll;i<Math.min(navigation.size(),scroll+visibleRows());i++) {
+            var row=navigation.get(i);
+            int y=20+(i-scroll)*LINE, indent=row.child==null ? 5 : 14;
+            boolean selected=row.child!=null && selection.contains(row.child);
+            if (selected) g.fill(left+3,top+y-1,left+sidebar-5,top+y+10,0x88306379);
+            var label=row.text;
+            if (row.child!=null && layout.group(row.child)>0) label=label.copy().append(" · "+layout.group(row.child));
+            fittedText(g,label,indent,y,sidebar-indent-6,selected || row.child==null ? TEXT : MUTED);
         }
-        for (Preset preset : Preset.values()) {
-            fittedText(g, Component.translatable("preset.arglasses." + preset.name().toLowerCase(Locale.ROOT)), 6,
-                    119 + 11 * preset.ordinal(), 61, preset == layout.preset() ? TEXT : MUTED);
-        }
-        text(g, Component.translatable("layout.arglasses.projection"), 6, 166, TEXT);
+        if (limit()>0) g.fill(left+sidebar-4,top+thumbY(),left+sidebar-1,top+thumbY()+thumb(),TEXT);
         Transform t = layout.get(element);
         int rows = rows();
         for (int i = 0; i < rows; i++) {
             int property = page * 5 + i;
             int y = 24 + i * 13;
-            fittedText(g, Component.translatable("property.arglasses." + PROPERTIES[property]), right + 4, y, 39, MUTED);
-            String number = property >= 12 && property <= 14 ? Integer.toString(Math.round(t.property(property)))
+            fittedText(g, Component.translatable(element == Element.JEI && property == 4 ? "layout.arglasses.jei.cell" : "property.arglasses." + PROPERTIES[property]), right + 4, y, 39, MUTED);
+            String number = property >= 18 ? Integer.toString(property == 18 ? jeiSize().width() : jeiSize().height())
+                    : property >= 12 && property <= 14 ? Integer.toString(Math.round(t.property(property)))
                     : String.format(Locale.ROOT, "%.1f", t.property(property));
             if (editable(property)) text(g, Component.literal(number), right + 45, y, TEXT);
             if (editable(property)) text(g, Component.literal("− +"), right + 69, y, t.locked() ? MUTED : TEXT);
@@ -140,20 +172,71 @@ public final class LayoutEditor extends ConsoleScreen {
         text(g, Component.translatable("layout.arglasses.save"), panelWidth - 49, panelHeight - 14, TEXT);
         fittedText(g, Component.translatable("layout.arglasses.layer", layout.layer(element)), right + 4, 181, 43, TEXT);
         fittedText(g, Component.translatable(showAll ? "layout.arglasses.preview_all" : "layout.arglasses.preview_selected"),
-                78, 21, right-150, TEXT);
+                sidebar + 4, 21, right-sidebar-76, TEXT);
         fittedText(g, Component.translatable("layout.arglasses.view."+view.name().toLowerCase(Locale.ROOT)),
                 right-69,21,64,0xffa4e8ff);
         if (element == Element.WEAPON_PANEL || HologramModuleScreen.supports(element) || dev.arglasses.display.HudModule.of(element) != null || BackpackLayout.Module.of(element) == BackpackLayout.Module.EQUIPMENT)
             text(g, Component.literal("Ctrl+M"), right + 48, 181, MUTED);
-        if (!notice.isEmpty()) text(g, Component.translatable(notice), 78, panelHeight - 26, TEXT);
+        if (!notice.isEmpty()) text(g, Component.translatable(notice), sidebar + 4, panelHeight - 26, TEXT);
         drawCanvas(g);
+        if (hit(mouseX-left,mouseY-top,right+3,141,84,13))
+            g.renderTooltip(font,Component.translatable("layout.arglasses.reset_window_hint"),mouseX,mouseY);
+    }
+
+    /** 用同一套模块默认值恢复窗口，同时保留各项 HUD 功能开关和科技数据。 */
+    private static Layout resetWindows(Layout current) {
+        for (Element entry : ALL) {
+            if (BackpackLayout.Module.of(entry)!=null || entry==Element.JEI || entry==Element.RECON_CAMERA)
+                current=current.reset(entry);
+        }
+        return current;
+    }
+
+    private void confirmWindowReset() {
+        minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(confirmed -> {
+            if (confirmed) {
+                var config=dev.arglasses.core.config.FusionConfig.CLIENT;
+                var next=resetWindows(layout);
+                boolean first=ClientEvents.save(next);
+                boolean third=ClientEvents.saveBackpack(resetWindows(ClientEvents.backpackLayout(true)),true);
+                if (first && third) {
+                    resetWindowPositions();
+                    config.save();
+                    change(next);
+                    notice="layout.arglasses.reset_window_ok";
+                } else {
+                    if (first) change(next);
+                    notice="layout.arglasses.reset_window_error";
+                }
+            }
+            minecraft.setScreen(this);
+        },Component.translatable("layout.arglasses.reset_window_title"),
+                Component.translatable("layout.arglasses.reset_window_desc")));
+    }
+
+    private static void resetWindowPositions() {
+        var geometry=java.util.List.of(
+                dev.arglasses.core.config.FusionConfig.MAP_WINDOW_X,dev.arglasses.core.config.FusionConfig.MAP_WINDOW_Y,
+                dev.arglasses.core.config.FusionConfig.MAP_WINDOW_WIDTH,dev.arglasses.core.config.FusionConfig.MAP_WINDOW_HEIGHT,
+                dev.arglasses.core.config.FusionConfig.MAP_INSET_X,dev.arglasses.core.config.FusionConfig.MAP_INSET_Y,
+                dev.arglasses.core.config.FusionConfig.MAP_INSET_SCALE,dev.arglasses.core.config.FusionConfig.TECH_WINDOW_X,
+                dev.arglasses.core.config.FusionConfig.TECH_WINDOW_Y,dev.arglasses.core.config.FusionConfig.TECH_WINDOW_SCALE);
+        geometry.forEach(value -> value.set(value.getDefault()));
+    }
+
+    private LayoutSettings.Size jeiSize() {
+        var window=minecraft.getWindow();
+        return layout.sizes().getOrDefault(Element.JEI,
+                new LayoutSettings.Size(IngredientGrid.widthFor(window.getGuiScaledWidth(),ProjectedIngredients.large(minecraft)),
+                        IngredientGrid.heightFor(window.getGuiScaledHeight(),ProjectedIngredients.large(minecraft))));
     }
 
     private boolean editable(int property) {
+        if (property >= 18) return element == Element.JEI;
         if (element.worldScan()) return property == 3 || property == 10 && element == Element.SCAN_PULSE || property >= 12 && property <= 14;
         if (element.gear()) return false;
         var module = BackpackLayout.Module.of(element);
-        if (property == 4) return element == Element.HOTBAR;
+        if (property == 4) return element == Element.HOTBAR || element == Element.JEI;
         if (element == Element.DAMAGE || element == Element.BALLISTIC) return property != 10 && property != 11 && property != 9;
         return true;
     }
@@ -161,7 +244,7 @@ public final class LayoutEditor extends ConsoleScreen {
     private int rows() { return Math.min(5, PROPERTIES.length - page * 5); }
 
     private void drawCanvas(GuiGraphics g) {
-        int x0 = left + 74;
+        int x0 = left + sidebar + 2;
         int x1 = left + propertiesX();
         int y0 = top + 34;
         int y1 = top + panelHeight - 21;
@@ -275,12 +358,13 @@ public final class LayoutEditor extends ConsoleScreen {
     private float previewScale() {
         float width = element == Element.RECON_CAMERA ? minecraft.getWindow().getGuiScaledWidth()
                 : BackpackLayout.Module.of(element) == null ? 260f : 400f;
-        return Math.clamp((propertiesX() - 79) / width, .2f, .75f);
+        return Math.clamp((propertiesX() - sidebar - 7) / width, .2f, .75f);
     }
 
     private void renderPreview(GuiGraphics g, Element entry, Transform transform) {
         long now = Util.getMillis();
         switch (entry) {
+            case JEI -> ProjectedIngredients.preview(g, minecraft, transform, jeiSize());
             case RECON_CAMERA -> dev.arglasses.client.camera.ReconWindow.preview(g, transform);
             case WEAPON_HEAT, WEAPON_CHARGE -> WeaponEffectsHud.preview(g, entry, transform);
             case HOTBAR -> HologramHotbar.draw(g, minecraft.player.getInventory(), minecraft.player.getInventory().selected,
@@ -304,7 +388,7 @@ public final class LayoutEditor extends ConsoleScreen {
             case EFFECTS -> EffectPanel.preview(g,minecraft,transform);
             case WEAPON_PANEL -> TaczAmmoHud.preview(g, transform, ClientEvents.projection().weapon, 0, 0);
             case AMMO -> HologramRenderer.screen(g, transform.panel(), () ->
-                    StackedAmmoHud.content(g, transform, ClientEvents.projection().ammo, STATIC_AMMO,
+                    StackedAmmoHud.preview(g, transform, ClientEvents.projection().ammo, STATIC_AMMO,
                             now, 11, 30, 1, 0, false));
             case MOB_BARS, NAVIGATION, TACTICAL, KILL, CROSSHAIR, WARNING, FLIGHT_INSTRUMENTS -> HologramRenderer.screen(g, transform.panel(), () -> {
                 String sample = switch (entry) {
@@ -335,19 +419,23 @@ public final class LayoutEditor extends ConsoleScreen {
         double x = px - left;
         double y = py - top;
         var t = layout.get(element);
-        if (hit(x, y, 3, 18, 67, 12)) {
-            category = (category + 1) % TREE.length;
-            if (!hasControlDown()) {
-                element = TREE[category][0];
-                selection.clear();
-                selection.add(element);
-            }
+        if (button==0 && limit()>0 && hit(x,y,sidebar-5,19,5,track())) {
+            thumbDrag=true;
+            grab=y>=thumbY() && y<thumbY()+thumb() ? y-thumbY() : thumb()/2.0;
+            scrub(y);
             return true;
         }
-        Element[] rowsInTree = TREE[category];
-        for (int i = 0; i < rowsInTree.length; i++) {
-            if (!hit(x, y, 3, treeY(i) - 1, 67, 11)) continue;
-            Element next = rowsInTree[i];
+        if (hit(x,y,2,19,sidebar-2,track())) {
+            int i=scroll+(int)((y-19)/LINE);
+            if (i>=navigation.size()) return false;
+            var row=navigation.get(i);
+            if (row.child==null) {
+                if (row.header>=0) { category=category==row.header ? -1 : row.header; rebuildRows(); }
+                else if (row.preset!=null) change(row.preset==Preset.CUSTOM ? layout.edit(element,t) : LayoutSettings.preset(row.preset).withSnap(layout.snap()));
+                else minecraft.setScreen(new ProjectionScreen(this));
+                return true;
+            }
+            Element next=row.child;
             if (hasControlDown() && button == 0) {
                 if (!selection.remove(next)) selection.add(next);
                 if (selection.isEmpty()) selection.add(next);
@@ -363,18 +451,17 @@ public final class LayoutEditor extends ConsoleScreen {
             hexEntry = false;
             return true;
         }
-        if (hit(x, y, 3, 117, 67, 44)) {
-            Preset selected = Preset.values()[(int) (y - 117) / 11];
-            change(selected == Preset.CUSTOM ? layout.edit(element, t) : LayoutSettings.preset(selected).withSnap(layout.snap()));
-        } else if (hit(x, y, 3, 163, 67, 13)) {
-            minecraft.setScreen(new ProjectionScreen(this));
-        } else if (hit(x, y, 74, 18, propertiesX() - 74, 15)) {
+        if (hit(x, y, sidebar+2, 18, propertiesX() - sidebar-2, 15)) {
             if (x >= propertiesX()-72) nextView();
             else showAll = !showAll;
         } else if (hit(x, y, propertiesX() + 68, 22, 20, rows() * 13)) {
             int property = page * 5 + (int) (y - 22) / 13;
             float step = x >= propertiesX() + 78 ? STEPS[property] : -STEPS[property];
-            if (editable(property)) editSelection(value -> value.update(property, step));
+            if (property >= 18 && element == Element.JEI && !t.locked()) {
+                var size=jeiSize();
+                change(layout.resize(element,new LayoutSettings.Size(size.width()+(property==18 ? (int)step : 0),
+                        Math.min(element==Element.JEI ? 520 : 260,size.height()+(property==19 ? (int)step : 0)))));
+            } else if (editable(property) && property < 18) editSelection(value -> value.update(property, step));
         } else if (hit(x, y, propertiesX() + 3, 89, 84, 13)) {
             page = (page + 1) % Math.ceilDiv(PROPERTIES.length,5);
         } else if (hit(x, y, propertiesX() + 3, 115, 84, 13)) {
@@ -392,7 +479,8 @@ public final class LayoutEditor extends ConsoleScreen {
             }
             change(updated);
         } else if (hit(x, y, propertiesX() + 3, 141, 84, 13)) {
-            change(layout.edit(element, LayoutSettings.preset(Preset.EXPLORATION).get(element)));
+            if (button==1 && hasShiftDown()) confirmWindowReset();
+            else change(layout.reset(element));
         } else if (hit(x, y, propertiesX() + 3, 154, 84, 13)) {
             if (!t.locked()) { hex = ""; hexEntry = true; }
         } else if (element == Element.SLOT && hit(x, y, propertiesX() + 3, 167, 84, 13)) {
@@ -409,9 +497,11 @@ public final class LayoutEditor extends ConsoleScreen {
             travel(redo, undo);
         } else if (hit(x, y, panelWidth - 53, panelHeight - 17, 52, 16)) {
             if (ClientEvents.save(layout)) onClose();
-        } else if (hit(x, y, propertiesX() + 3, 179, 84, 13)) {
+        } else if (hit(x,y,propertiesX()+48,179,40,12)) {
+            openModuleSettings();
+        } else if (hit(x, y, propertiesX() + 3, 179, 45, 12)) {
             change(layout.layer(element, button == 1 || hasShiftDown() ? -1 : 1));
-        } else if (hit(x, y, 74, 34, propertiesX() - 74, panelHeight - 55)) {
+        } else if (hit(x, y, sidebar+2, 34, propertiesX() - sidebar-2, panelHeight - 55)) {
             boolean projectedHit = element != Element.RECON_CAMERA || dev.arglasses.client.camera.ReconPanelProjection.hit(
                     cameraPreviewPlane(t), (x - canvasX()) / previewScale(), (y - canvasY()) / previewScale(),
                     dev.arglasses.client.camera.ReconWindow.canvasHeight());
@@ -426,6 +516,7 @@ public final class LayoutEditor extends ConsoleScreen {
 
     @Override
     public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if (thumbDrag && button==0) { scrub(y-top); return true; }
         if (!dragging || button != 0) return false;
         Transform start = dragStart.get(element);
         float nextX = start.x() + (float) (x - dragX) / previewScale();
@@ -450,7 +541,20 @@ public final class LayoutEditor extends ConsoleScreen {
     @Override
     public boolean mouseReleased(double x, double y, int button) {
         dragging = false;
+        thumbDrag = false;
         return true;
+    }
+
+    private void openModuleSettings() {
+        var module = dev.arglasses.display.HudModule.of(element);
+        if (element == Element.FLIGHT_INSTRUMENTS) minecraft.setScreen(new TakeoverScreen(this,ClientEvents.editProjection()));
+        else if (element == Element.AMMO) minecraft.setScreen(new AmmoSettingsScreen(this, layout.get(Element.AMMO)));
+        else if (element == Element.WEAPON_PANEL)
+            minecraft.setScreen(new WeaponPanelScreen(this, layout.get(Element.WEAPON_PANEL)));
+        else if (HologramModuleScreen.supports(element)) minecraft.setScreen(new HologramModuleScreen(this, element, layout.get(element)));
+        else if (module != null) minecraft.setScreen(new ProjectionScreen(this, module));
+        else if (BackpackLayout.Module.of(element) == BackpackLayout.Module.EQUIPMENT)
+            minecraft.setScreen(ProjectionScreen.equipment(this));
     }
 
     private void nextView() { view=View.values()[(view.ordinal()+1)%View.values().length]; }
@@ -493,15 +597,7 @@ public final class LayoutEditor extends ConsoleScreen {
             return true;
         }
         if (hasControlDown() && key == GLFW.GLFW_KEY_M) {
-            var module = dev.arglasses.display.HudModule.of(element);
-            if (element == Element.FLIGHT_INSTRUMENTS) minecraft.setScreen(new TakeoverScreen(this,ClientEvents.editProjection()));
-            else if (element == Element.AMMO) minecraft.setScreen(new AmmoSettingsScreen(this, layout.get(Element.AMMO)));
-            else if (element == Element.WEAPON_PANEL)
-                minecraft.setScreen(new WeaponPanelScreen(this, layout.get(Element.WEAPON_PANEL)));
-            else if (HologramModuleScreen.supports(element)) minecraft.setScreen(new HologramModuleScreen(this, element, layout.get(element)));
-            else if (module != null) minecraft.setScreen(new ProjectionScreen(this, module));
-            else if (BackpackLayout.Module.of(element) == BackpackLayout.Module.EQUIPMENT)
-                minecraft.setScreen(ProjectionScreen.equipment(this));
+            openModuleSettings();
             return true;
         }
         if (hasControlDown() && key == GLFW.GLFW_KEY_G) {
@@ -551,7 +647,7 @@ public final class LayoutEditor extends ConsoleScreen {
     }
 
     private Layout moveSelection(Layout source, float x, float y) {
-        float limitX = Math.max(0, (propertiesX() - 78) / (2 * previewScale()) - 12);
+        float limitX = Math.max(0, (propertiesX() - sidebar - 6) / (2 * previewScale()) - 12);
         float limitY = Math.max(0, (panelHeight - 58) / (2 * previewScale()) - 12);
         for (Element entry : selection) {
             Transform value = source.get(entry);

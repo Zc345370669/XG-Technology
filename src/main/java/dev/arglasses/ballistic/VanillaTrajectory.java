@@ -93,7 +93,7 @@ public final class VanillaTrajectory {
         Minecraft mc = Minecraft.getInstance();
         var player = mc.player;
         int level = Upgrades.levels(Equipment.worn(player)).level(UpgradeModule.BALLISTIC_PREDICTION);
-        if (level == 0 || (!drawTrajectory && !drawLead && !drawArtillery)) {
+        if (!drawTrajectory && !drawLead && !drawArtillery) {
             invalidate(event);
             return;
         }
@@ -106,7 +106,8 @@ public final class VanillaTrajectory {
         }
         long time = mc.level.getGameTime();
         var settings = ClientEvents.projection();
-        boolean tracking = active.artillery || (drawLead || drawArtillery) && level >= 2;
+        // Lv.0 已提供可验证的轨迹和提前量。等级只增加轨迹密度与散布显示。
+        boolean tracking = active.artillery || drawLead || drawArtillery;
         var selected = tracking && target != null && target.visible()
                 && dev.arglasses.scan.Targets.valid(mc, target.entity) ? target : null;
         Entity selectedEntity = selected == null ? null : selected.entity;
@@ -119,7 +120,7 @@ public final class VanillaTrajectory {
         if (probe) {
             retraces++;
             int steps = active.artillery ? active.flight.maxTicks() : Math.min(settings.trajectoryTicks, active.flight.maxTicks());
-            cache = trace(mc, active, selected, level, steps);
+            cache = trace(mc, active, selected, level, steps, tracking && drawLead);
         }
         var points = cache.points;
         if (active.artillery) {
@@ -142,9 +143,9 @@ public final class VanillaTrajectory {
         var style = active.artillery ? elevation : trajectory;
         int color = style.argb(1, 0x84defc);
         int stride = Math.max(1, Math.ceilDiv(points.size(), settings.trajectoryBudget()));
-        if (level >= 3 || active.artillery) {
-            for (int i = stride - 1; i < points.size() - 1; i += stride) marker(event, points.get(i), "·", color, style);
-        }
+        int visualStride = level >= 3 || active.artillery ? stride : Math.max(3, 3 * stride);
+        for (int i = visualStride - 1; i < points.size() - 1; i += visualStride)
+            marker(event, points.get(i), "·", color, style);
         Vec3 end = points.getLast();
         if (!active.artillery && active.source != Source.TACZ_SAMPLE && (cache.cue == null || !tracking)) {
             Vec3 label = end;
@@ -198,10 +199,8 @@ public final class VanillaTrajectory {
     }
 
     public static boolean ready(Minecraft mc) {
-        if (mc.player==null || reverseCamera(mc))
-            return false;
-        int level=Upgrades.levels(Equipment.worn(mc.player)).level(UpgradeModule.BALLISTIC_PREDICTION);
-        return level>0 && readWeapon(mc,true)!=null;
+        return mc.level != null && mc.player != null && Equipment.kind(Equipment.worn(mc.player)) != null
+                && !reverseCamera(mc) && readWeapon(mc, true) != null;
     }
 
     public static String source(Minecraft mc) {
@@ -261,7 +260,7 @@ public final class VanillaTrajectory {
         if (flight.isEmpty()) return null;
         Vec3 origin = player.getEyePosition().add(0, -.1, 0);
         if (source == Source.VANILLA) {
-            flight = Optional.ofNullable(environmental(mc, projectile(weapon), source, origin, flight.get()));
+            flight = Optional.ofNullable(environmental(mc, projectile(weapon, player.getProjectile(weapon)), source, origin, flight.get()));
             if (flight.isEmpty()) return null;
         }
         float pitch = player.getXRot();
@@ -282,8 +281,9 @@ public final class VanillaTrajectory {
                 .orElse(null);
     }
 
-    private static ResourceLocation projectile(ItemStack weapon) {
-        if (weapon.is(Items.BOW) || weapon.is(Items.CROSSBOW)) {
+    private static ResourceLocation projectile(ItemStack weapon, ItemStack ammo) {
+        if (weapon.is(Items.BOW)) return ResourceLocation.withDefaultNamespace(ammo.is(Items.SPECTRAL_ARROW) ? "spectral_arrow" : "arrow");
+        if (weapon.is(Items.CROSSBOW)) {
             var contents = weapon.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY).getItems();
             return ResourceLocation.withDefaultNamespace(!contents.isEmpty() && contents.getFirst().is(Items.SPECTRAL_ARROW)
                     ? "spectral_arrow" : "arrow");
@@ -292,7 +292,7 @@ public final class VanillaTrajectory {
         return net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(weapon.getItem());
     }
 
-    private static Cache trace(Minecraft mc, Weapon weapon, dev.arglasses.scan.Targets.Observation target, int level, int ticks) {
+    private static Cache trace(Minecraft mc, Weapon weapon, dev.arglasses.scan.Targets.Observation target, int level, int ticks, boolean predictLead) {
         var player = mc.player;
         var physics = weapon.flight.physics();
         Vec3 origin = weapon.origin;
@@ -370,7 +370,7 @@ public final class VanillaTrajectory {
 
         long distance = points.isEmpty() ? 0 : Math.round(origin.distanceTo(points.getLast()));
         return new Cache(mc.level, time, weapon, target == null ? null : target.entity, level, points, blocked, lastTick,
-                cue, arcs, targetPoint, (blocked ? "× " : "⊙ ") + distance + "m",hitTrackedEntity && weapon.source != Source.TACZ_SAMPLE, cue==null?null:idealLead(weapon,target,targetPoint));
+                cue, arcs, targetPoint, (blocked ? "× " : "⊙ ") + distance + "m",hitTrackedEntity && weapon.source != Source.TACZ_SAMPLE, !predictLead || cue == null ? null : idealLead(weapon,target,targetPoint));
     }
 
     private static void marker(RenderLevelStageEvent event, Vec3 at, String symbol, int color, Transform style) {

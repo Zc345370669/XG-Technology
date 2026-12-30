@@ -23,6 +23,11 @@ public final class BirdLensChecks {
         var current = new BirdLensMotion.Feedback(0, .12, -.02, -4, 9);
         var result = BirdLensMotion.filter(current, BirdLensMotion.Feedback.STILL, .5, 9);
         require(result.lift() > 0 && result.lift() < .002 && result.bank() < .11, "冲击回正无漂移");
+        double wrapped = BirdLensMotion.angle(179, -179, .018, 8.5, .45);
+        require(Math.abs(net.minecraft.util.Mth.wrapDegrees(wrapped - 179)) < 1, "yaw follows shortest arc");
+        double steady = 0;
+        for (int i = 0; i < 240; i++) steady = BirdLensMotion.angle(steady, i % 2 == 0 ? 1.25 : -1.25, .05, 8.5, 1.35);
+        require(steady == 0, "follow dead zone rejects sustained small reversals");
         System.out.println("PASS 80/110/130 degree horizontal optics at three aspects and stable damping at 20–144 FPS");
     }
 

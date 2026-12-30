@@ -22,9 +22,7 @@ final class RadialSettings extends ConsoleScreen {
     @Override protected void init() {
         super.init();
         int half=(panelWidth-18)/2;
-        addRenderableWidget(Button.builder(mode(), button -> {
-            RADIAL_TOGGLE.set(!RADIAL_TOGGLE.get()); button.setMessage(mode());
-        }).bounds(left+6,top+25,half,18).build());
+        addRenderableWidget(Button.builder(Component.translatable("radial.arglasses.toggle"),button -> {}).bounds(left+6,top+25,half,18).build()).active=false;
         addRenderableWidget(Button.builder(Component.translatable("map.arglasses.settings"),
                 button -> minecraft.setScreen(new dev.arglasses.reconbird.client.MapSettingsScreen(this)))
                 .bounds(left+12+half,top+25,half,18).build());
@@ -42,13 +40,11 @@ final class RadialSettings extends ConsoleScreen {
         }
         addRenderableWidget(Button.builder(Component.translatable("layout.arglasses.reset"), b -> {
             for (var option:SETTINGS) option.value().set(option.value().getDefault());
-            RADIAL_TOGGLE.set(RADIAL_TOGGLE.getDefault());
             RADIAL_ORDER.set(""); RADIAL_FAVORITES.set(""); rebuildWidgets();
         }).bounds(left+6,top+panelHeight-23,half,18).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.done"),b -> onClose())
                 .bounds(left+12+half,top+panelHeight-23,half,18).build());
     }
 
-    private Component mode() { return Component.translatable(RADIAL_TOGGLE.get()?"radial.arglasses.toggle":"radial.arglasses.hold"); }
     @Override public void onClose() { CLIENT.save(); super.onClose(); }
 }

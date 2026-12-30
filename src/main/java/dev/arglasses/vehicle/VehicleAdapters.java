@@ -1,5 +1,6 @@
 package dev.arglasses.vehicle;
 
+import dev.arglasses.client.TickReadouts;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.client.player.LocalPlayer;
@@ -16,12 +17,25 @@ public final class VehicleAdapters {
     }
     private static final List<Adapter> BUILTIN=List.of(new DnvVehicleAdapter(),new SuperbVehicleAdapter(), new VanillaMountAdapter());
     private static final CopyOnWriteArrayList<Adapter> EXTENSIONS=new CopyOnWriteArrayList<>();
+    private static final TickReadouts<VehicleReading> READINGS = new TickReadouts<>();
     private VehicleAdapters() {}
     public static AutoCloseable register(Adapter adapter) {
         EXTENSIONS.add(java.util.Objects.requireNonNull(adapter));
-        return ()->EXTENSIONS.remove(adapter);
+        return () -> EXTENSIONS.remove(adapter);
     }
+    /** 载具仪表和弹道共享当前座位样本，不从旧载具继续取数。 */
     public static VehicleReading read(LocalPlayer player, Entity mount) {
+        if (player == null || mount == null || player.getVehicle() != mount || mount.level() != player.level()
+                || mount.isRemoved() || !mount.isAlive()) return null;
+        return READINGS.read(player.level(), player, player.tickCount, mount, () -> sample(player, mount));
+    }
+
+    public static void clearClient() {
+        READINGS.clear();
+        SuperbVehicleAdapter.clearClient();
+    }
+
+    private static VehicleReading sample(LocalPlayer player, Entity mount) {
         var id=BuiltInRegistries.ENTITY_TYPE.getKey(mount.getType());
         try {
             for(var adapter:EXTENSIONS) if(adapter.matches(id,mount)) return adapter.read(player,mount);

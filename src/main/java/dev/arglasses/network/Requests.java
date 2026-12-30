@@ -112,9 +112,7 @@ public final class Requests {
         registrar.playToServer(Action.TYPE, Action.CODEC, (action, context) -> {
             if (!(context.player() instanceof ServerPlayer player)) return;
             switch (action.operation()) {
-                case 2 -> Upgrades.change(player, action.index(), action.argument(), true);
                 case 3 -> dev.arglasses.storage.BackpackMenu.open(player);
-                case 4 -> Upgrades.change(player, action.index(), action.argument(), false);
                 case 6 -> dev.arglasses.storage.BackpackWatch.subscribe(player, action.index(), action.argument() == 1);
                 default -> { }
             }

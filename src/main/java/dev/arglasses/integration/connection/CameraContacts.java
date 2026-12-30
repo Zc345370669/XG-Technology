@@ -87,7 +87,7 @@ public final class CameraContacts {
         var level=player.serverLevel();
         if (!player.isAlive() || player.isSpectator() || Equipment.kind(Equipment.worn(player))==null
                 || !(level.getEntity(query.bird()) instanceof ReconBirdEntity bird) || !bird.isAlive()
-                || player.distanceToSqr(bird)>128*128
+                || player.distanceToSqr(bird)>dev.arglasses.core.smart.PlayerTech.communicationsSquared(player)
                 || !DeviceAccess.allows(player,bird.getUUID(),bird.getOwnerId(),DevicePermission.VIEW)
                 || !(bird.observation().isViewing(player,bird) || CameraSessions.views(player,bird.getUUID()))
                 || !NetworkRegistry.hasChannel(player.connection,Result.TYPE.id())) return;

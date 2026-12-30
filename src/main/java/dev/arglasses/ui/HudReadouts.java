@@ -48,32 +48,12 @@ final class HudReadouts {
         g.fill(x, y, x+1, y+1, ink);
     }
 
-    static void ammo(GuiGraphics g, Minecraft mc, LayoutSettings.Transform style, WeaponReadout.Ammo ammo) {
-        if (ammo == null) return;
-        int left = g.guiWidth() / 2 + 15, top = g.guiHeight() / 2 + 44;
-        // TaCZ 的原生弹药层仍持有数量显示，AR 面板只补充已校验的武器状态。
-        String mode = ammo.mode();
-        String state = ammo.reloading() ? Component.translatable("hud.arglasses.weapon_loading").getString()
-                : mode == null || mode.equals("UNKNOWN") ? "" : mode;
-        if (ammo.scoped()) {
-            String zoom = String.format(java.util.Locale.ROOT,"%.1f×",ammo.magnification());
-            state = state.isEmpty() ? zoom : state + " · " + zoom;
-        }
-        if (ammo.gun() && state.isEmpty()) return;
-        String title = ammo.gun() ? state : Component.translatable(ammo.loaded()
-                ? "hud.arglasses.loaded" : "hud.arglasses.arrows").getString();
-        String amount = ammo.amount() < 0 ? "∞" : Integer.toString(ammo.amount());
-        HologramRenderer.screen(g, new Panel(left, top, 0, 0, 0, 0, 1), () ->
-                HologramRenderer.screen(g, style.panel(), () -> {
-                    HologramRenderer.surface(g, 0, 0, 94, 16, style.tinted(HologramPalette.CYAN),
-                            style.opacity(), style.background(), style.glow(), style.scan(), 12);
-                    g.drawString(mc.font, mc.font.plainSubstrByWidth(title,85), 4, 4,
-                            style.argb(1, ammo.reloading() ? HologramPalette.WARNING : HologramPalette.ICE), false);
-                    if (!ammo.gun()) {
-                        g.drawString(mc.font, amount, 90 - mc.font.width(amount), 4,
-                                style.argb(1, ammo.low() ? HologramPalette.WARNING : HologramPalette.ICE), false);
-                    }
-                }));
+    static void ammo(GuiGraphics g,Minecraft mc,LayoutSettings.Transform style,WeaponReadout.Ammo ammo) {
+        if(ammo==null||ammo.gun()) return;
+        var value=ammo.amount()<0?dev.arglasses.display.Ammunition.infinite():
+                dev.arglasses.display.Ammunition.direct(ammo.amount());
+        StackedAmmoHud.compact(g,value,false,g.guiWidth()/2+34+Math.round(style.x()),
+                g.guiHeight()/2+12+Math.round(style.y()),style.argb(1,ammo.low()?HologramPalette.WARNING:HologramPalette.ICE));
     }
 
     static void flight(GuiGraphics g,Minecraft mc,LayoutSettings.Transform style,dev.arglasses.display.MountedReadout.Reading reading) {

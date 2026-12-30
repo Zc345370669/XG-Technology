@@ -38,6 +38,8 @@ public final class DisplayProfile {
         };
     }
 
+    public void restoreSmart() { active=Preset.SMART; modes.get(active).clear(); }
+
     public void set(Feature feature, Mode mode) { modes.get(active).put(feature, mode); }
 
     public void load(Properties properties) {

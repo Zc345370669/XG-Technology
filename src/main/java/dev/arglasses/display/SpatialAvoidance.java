@@ -18,6 +18,41 @@ public final class SpatialAvoidance {
 
     private SpatialAvoidance() {}
 
+    /** 缓存同一输入场景。微小测量噪声不触发布局重算，比较始终以最近求解的几何为基准。 */
+    public static final class Solver {
+        private Rectangle panel;
+        private Rectangle[] reserved=new Rectangle[0];
+        private int used;
+        private float width,height,limit;
+        private boolean holding,critical;
+        private Decision last= CLEAR,result=CLEAR;
+
+        public Decision resolve(Rectangle panel,Rectangle[] obstacles,int count,float width,float height,
+                                float limit,Decision last,boolean holding,boolean critical) {
+            if(this.panel!=null && used==count && this.width==width && this.height==height && this.limit==limit
+                    && this.holding==holding && this.critical==critical && this.last.equals(last)
+                    && nearby(this.panel,panel) && unchanged(obstacles,count)) return result;
+            this.panel=panel;this.width=width;this.height=height;this.limit=limit;
+            this.last=last;this.holding=holding;this.critical=critical;
+            if(reserved.length<count) reserved=new Rectangle[count];
+            System.arraycopy(obstacles,0,reserved,0,count);
+            used=count;
+            return result=choose(panel,obstacles,count,width,height,limit,last,holding,critical);
+        }
+
+        private boolean unchanged(Rectangle[] obstacles,int count) {
+            for(int i=0;i<count;i++) if(!nearby(reserved[i],obstacles[i])) return false;
+            return true;
+        }
+
+        private static boolean nearby(Rectangle a,Rectangle b) {
+            return a==b || Math.abs(a.x()-b.x())<.18f && Math.abs(a.y()-b.y())<.18f
+                    && Math.abs(a.halfWidth()-b.halfWidth())<.18f && Math.abs(a.halfHeight()-b.halfHeight())<.18f;
+        }
+
+        public void reset() {panel=null;}
+    }
+
     public static Decision choose(Rectangle panel, Rectangle[] occupied, int count, float width, float height,
                                   float limit, Decision last, boolean holding, boolean critical) {
         if (limit <= 0) return CLEAR;

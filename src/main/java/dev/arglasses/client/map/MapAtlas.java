@@ -50,10 +50,16 @@ public final class MapAtlas {
         }
     }
     public record Mark(BlockPos pos, String name, int style) {}
-    public record Unit(Vec3 position,net.minecraft.network.chat.Component label,int color) {}
+    public record Unit(UUID id,int entityId,Vec3 previous,Vec3 position,
+                       net.minecraft.network.chat.Component label,int color,long sampled,long blend) {
+        public Vec3 at(long now) { return previous.lerp(position,Math.clamp((now-sampled)/(double)blend,0,1)); }
+    }
     public record View(double yaw, double pitch, double zoom, double height, int layers, boolean follow) {}
     private static final View DEFAULT = new View(.66,.78,1,1,31,true);
-    private static final List<BlockPos> PLAYER_SPIRAL = spiral(24), BIRD_SPIRAL = spiral(38);
+    private static final int PLAYER_SPIRAL_LIMIT = 34, BIRD_SPIRAL_LIMIT = 48;
+    private static final List<BlockPos> PLAYER_SPIRAL = spiral(PLAYER_SPIRAL_LIMIT), BIRD_SPIRAL = spiral(BIRD_SPIRAL_LIMIT);
+    private static final int[] PLAYER_COLUMNS = columnCounts(PLAYER_SPIRAL, PLAYER_SPIRAL_LIMIT);
+    private static final int[] BIRD_COLUMNS = columnCounts(BIRD_SPIRAL, BIRD_SPIRAL_LIMIT);
     private static ClientLevel world;
     private static UUID profile;
     private static MapAtlas current;
@@ -63,6 +69,8 @@ public final class MapAtlas {
     private final MapMeshes meshes = new MapMeshes(tiles);
     private final ArrayList<Mark> marks = new ArrayList<>();
     private final ArrayDeque<Vec3> history = new ArrayDeque<>();
+    private List<Vec3> renderTrail;
+    private List<Mark> renderMarks;
     private java.util.concurrent.CompletableFuture<MapStore.Loaded> loading;
     private View view = DEFAULT;
     private int playerCursor, birdCursor, changes;
@@ -73,14 +81,23 @@ public final class MapAtlas {
 
     private MapAtlas(Path path) { this.path = path; loading = MapStore.load(path); }
     public static MapAtlas current() { return current; }
+    public static boolean attachedTo(ClientLevel level,UUID id){return current!=null&&level==world&&id.equals(profile);}
     public static int align(int coord) { return Math.floorDiv(coord, LEGACY_STEP) * LEGACY_STEP; }
     public static long key(int x,int z) { return (long)x << 32 | (z & 0xffffffffL); }
     public Tile tile(int x,int z) { return tiles.exact(x,z); }
     public MapMeshes meshes() { return meshes; }
+    public java.util.Set<Long> observedChunks(){return tiles.knownKeys();}
+    public Path tableFolder(){return path.resolveSibling(path.getFileName()+".tables");}
     public int observedCount() { return tiles.size(); }
     public int chunkCount() { return tiles.chunks(); }
-    public List<Mark> marks() { return List.copyOf(marks); }
-    public List<Vec3> history() { return List.copyOf(history); }
+    public List<Mark> marks() {
+        if(renderMarks==null) renderMarks=List.copyOf(marks);
+        return renderMarks;
+    }
+    public List<Vec3> history() {
+        if(renderTrail==null) renderTrail=List.copyOf(history);
+        return renderTrail;
+    }
     public View view() { return view; }
     public boolean ready() { return loading == null; }
     public boolean writable() { return writable; }
@@ -92,12 +109,14 @@ public final class MapAtlas {
                 || index < 0 && marks.size() >= MapStore.MAX_MARKS) return false;
         if (index < 0) marks.add(mark);
         else marks.set(index,mark);
+        renderMarks=null;
         changes++;
         return true;
     }
     public void removeMark(int index) {
         if (index >= 0 && index < marks.size() && writable) {
             marks.remove(index);
+            renderMarks=null;
             changes++;
         }
     }
@@ -108,6 +127,8 @@ public final class MapAtlas {
         meshes.clear();
         marks.clear();
         history.clear();
+        renderMarks=null;
+        renderTrail=null;
         birdId = null;
         writable = true;
         changes = 0;
@@ -135,20 +156,24 @@ public final class MapAtlas {
         if (current == null || !current.finishLoading()) return;
         if (++ticks % 160 == 0) current.flush();
         if (Equipment.kind(Equipment.worn(mc.player)) == null || mc.player.isSpectator() || !mc.player.isAlive()) return;
-        int interval = dev.arglasses.core.config.FusionConfig.MAP_SAMPLE_INTERVAL.get();
+        var survey = new SurveyProfile(dev.arglasses.core.smart.PlayerTech.level(mc.player,
+                dev.arglasses.core.smart.PlayerTech.Module.NAVIGATION));
+        int interval = survey.sampleInterval(dev.arglasses.core.config.FusionConfig.MAP_SAMPLE_INTERVAL.get());
         boolean sample = ticks % interval == 0 && !mc.isPaused();
         boolean mapOpen = mc.screen instanceof dev.arglasses.reconbird.client.HologramMapScreen;
-        if (!sample && ticks % 5 != 0) return;
+        int markers = survey.markerInterval(dev.arglasses.core.scheduler.MapPerformance.stage() >= 5);
+        boolean updateMarkers = mapOpen && ticks % markers == 0;
+        boolean trace = ticks % 5 == 0;
+        if (!sample && !trace && !updateMarkers) return;
         var bird = BirdCameraView.ownedBird(mc);
-        int markers = dev.arglasses.core.scheduler.MapPerformance.stage() >= 5 ? 20 : 10;
-        if (mapOpen && ticks % markers == 0) current.updateUnits(mc,bird);
-        if (ticks % 5 == 0) current.updateTrace(bird);
+        if (updateMarkers) current.updateUnits(mc,bird);
+        if (trace) current.updateTrace(bird);
         if (sample) {
             current.playerCursor = current.sample(world, mc.player.getEyePosition(), mc.player, PLAYER,
-                    current.playerCursor, mapOpen ? 34 : 24);
+                    current.playerCursor, survey.columns(false, mapOpen), survey);
             if (bird != null && dev.arglasses.core.config.FusionConfig.MAP_BIRD_EXPLORATION.get())
                 current.birdCursor = current.sample(world, bird.getEyePosition(), bird, BIRD,
-                        current.birdCursor, mapOpen ? 43 : 27);
+                        current.birdCursor, survey.columns(true, mapOpen), survey);
         }
     }
 
@@ -170,6 +195,8 @@ public final class MapAtlas {
         birdId = snapshot.bird();
         history.addAll(snapshot.history());
         marks.addAll(snapshot.marks());
+        renderMarks=null;
+        renderTrail=null;
         view = new View(snapshot.yaw(),snapshot.pitch(),snapshot.zoom(),snapshot.height(),snapshot.layers(),snapshot.follow());
         return true;
     }
@@ -178,24 +205,27 @@ public final class MapAtlas {
             net.minecraft.core.Direction.EAST, net.minecraft.core.Direction.SOUTH, net.minecraft.core.Direction.WEST,
             net.minecraft.core.Direction.DOWN};
 
-    private int sample(ClientLevel level, Vec3 source, net.minecraft.world.entity.Entity entity, int layer, int cursor, int budget) {
+    private int sample(ClientLevel level, Vec3 source, net.minecraft.world.entity.Entity entity, int layer, int cursor, int budget, SurveyProfile survey) {
         var origin = BlockPos.containing(source);
-        var order = layer == BIRD ? BIRD_SPIRAL : PLAYER_SPIRAL;
+        boolean bird = layer == BIRD;
+        var order = bird ? BIRD_SPIRAL : PLAYER_SPIRAL;
+        int columns = (bird ? BIRD_COLUMNS : PLAYER_COLUMNS)[survey.radius(bird)];
+        int reach = survey.reach(bird);
         int limit = dev.arglasses.core.config.FusionConfig.MAP_CAPACITY.get();
-        int shellBudget = 2;
+        int shellBudget = survey.shellBudget();
         long seen = level.getGameTime();
         for (int i = 0; i < budget; i++) {
-            var offset = order.get(cursor++ % order.size());
+            var offset = order.get(cursor++ % columns);
             // 来自已加载区块的独立 X/Z 栏，先检查观察点射线，随后读取真实表面。
             int x = origin.getX() + offset.getX(), z = origin.getZ() + offset.getZ();
             var column = new BlockPos(x,origin.getY(),z);
             if (!level.hasChunkAt(column)) continue;
             var old = tile(x,z);
-            if (old != null && (old.discovery() & layer) != 0 && seen >= old.seen() && seen - old.seen() < 160) continue;
+            if (old != null && (old.discovery() & layer) != 0 && seen >= old.seen() && seen - old.seen() < survey.refreshAge()) continue;
             int height = level.getHeight(Heightmap.Types.MOTION_BLOCKING,x,z);
             if (height <= level.getMinBuildHeight() || height > level.getMaxBuildHeight()) continue;
             Vec3 endpoint = new Vec3(x+.5,height+.04,z+.5);
-            if (source.distanceToSqr(endpoint) > (layer==BIRD ? 45*45 : 31*31)
+            if (source.distanceToSqr(endpoint) > reach * reach
                     || !lineVisible(level,source,endpoint,entity)) continue;
             var ground = new BlockPos(x,height-1,z);
             // 铁轨等薄表面位于支撑块上，单独核实顶部，再保留其真实类别。
@@ -222,9 +252,13 @@ public final class MapAtlas {
             }
             var value = new Tile(x,z,top,material,layer | (old == null ? 0 : old.discovery()),false,block,rgb,biome,
                     water,water > 0 ? top : 0,seen,exterior);
-            if (tiles.put(value,limit)) changes++;
+            if (tiles.put(value,limit)) {
+                changes++;
+                if(old==null||old.y()!=top||!java.util.Objects.equals(old.block(),block))
+                    dev.arglasses.sandbox.TableScene.observed(world,x,z);
+            }
         }
-        return cursor % order.size();
+        return cursor % columns;
     }
 
     private static List<Facade> outside(ClientLevel world, Vec3 eye, BlockPos top,
@@ -262,11 +296,17 @@ public final class MapAtlas {
     private void updateUnits(Minecraft mc,ReconBirdEntity bird) {
         var player=mc.player;
         var known=new ArrayList<Unit>();
+        var shown = new java.util.HashSet<UUID>();
+        var previous=new java.util.HashMap<UUID,Unit>();
+        for (var unit:units) previous.put(unit.id(),unit);
+        long now=net.minecraft.Util.getMillis();
+        long blend=dev.arglasses.core.scheduler.MapPerformance.stage()>=5?900:460;
         var range=player.getBoundingBox().inflate(30);
         if (bird!=null) range=range.minmax(bird.getBoundingBox().inflate(25));
         for (var entity:world.getEntities(player,range,e -> e!=bird && e.isAlive())) {
             if (known.size()>=24) break;
-            boolean owned=dev.arglasses.compat.entity.EntityRelations.friendly(entity,player,player.getUUID());
+            var relation = dev.arglasses.compat.entity.EntityRelations.of(entity, player, player.getUUID());
+            boolean owned = relation == dev.arglasses.compat.entity.EntityRelations.Relation.FRIEND;
             boolean dynamic=dev.arglasses.core.config.FusionConfig.MAP_DYNAMIC.get()
                     && dev.arglasses.compat.structure.DynamicStructures.isDynamic(entity);
             boolean recon=bird!=null && (dynamic || entity instanceof net.minecraft.world.entity.LivingEntity)
@@ -276,11 +316,27 @@ public final class MapAtlas {
             if (!(target.distanceToSqr(player.position())<=30*30 && lineVisible(world,player.getEyePosition(),target,player)
                     || recon && lineVisible(world,bird.getEyePosition(),target,bird))) continue;
             int color=owned?0xff79f0a4:dynamic?0xff81cdf9:
-                    dev.arglasses.compat.entity.EntityRelations.hostile(entity,player,player.getUUID())?0xffff715e:0xffe8cf95;
+                    relation == dev.arglasses.compat.entity.EntityRelations.Relation.DEFAULT
+                            && entity instanceof net.minecraft.world.entity.monster.Enemy ? 0xffff715e : 0xffe8cf95;
             var label=dynamic && dev.arglasses.compat.structure.DynamicStructures.train(entity)
                     ? net.minecraft.network.chat.Component.literal("⇆ ").append(entity.getDisplayName()) : entity.getDisplayName();
-            known.add(new Unit(dynamic?target:entity.position(),label,color));
+            var pos=dynamic?target:entity.position();
+            var old=previous.remove(entity.getUUID());
+            var start=old==null || old.position().distanceToSqr(pos)>16*16 ? pos : old.at(now);
+            shown.add(entity.getUUID());
+            known.add(new Unit(entity.getUUID(),entity.getId(),start,pos,label,color,now,blend));
         }
+        for (var mark:dev.arglasses.scan.Targets.marks()) {
+            var entity=mark.entity;
+            if (known.size()>=24) break;
+            if (entity.level()!=world || !entity.isAlive() || entity==bird || !mark.visible()
+                    || !shown.add(mark.id)) continue;
+            var pos=entity.position();
+            var old=previous.remove(mark.id);
+            var start = old == null || old.position().distanceToSqr(pos) > 16*16 ? pos : old.at(now);
+            known.add(new Unit(mark.id, entity.getId(), start, pos, entity.getDisplayName(), mark.kind.color, now, blend));
+        }
+        known.sort(java.util.Comparator.comparing(Unit::id));
         units=List.copyOf(known);
     }
 
@@ -288,13 +344,29 @@ public final class MapAtlas {
         if (bird==null) return;
         if (!bird.getUUID().equals(birdId)) {
             history.clear();
+            renderTrail=null;
             birdId=bird.getUUID();
         }
         if (history.isEmpty() || bird.position().distanceToSqr(history.peekLast())>=.8) {
             if (history.size()>=192) history.removeFirst();
             history.addLast(bird.position());
+            renderTrail=null;
             if (dev.arglasses.core.config.FusionConfig.MAP_SAVE_TRAIL.get()) changes++;
         }
+    }
+
+    private static int[] columnCounts(List<BlockPos> order, int max) {
+        var counts = new int[max + 1];
+        int end = 0;
+        for (int radius = 0; radius <= max; radius++) {
+            while (end < order.size()) {
+                var offset = order.get(end);
+                if (offset.getX() * offset.getX() + offset.getZ() * offset.getZ() > radius * radius) break;
+                end++;
+            }
+            counts[radius] = end;
+        }
+        return counts;
     }
 
     private static List<BlockPos> spiral(int radius) {

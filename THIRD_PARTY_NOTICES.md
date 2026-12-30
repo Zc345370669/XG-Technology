@@ -19,3 +19,5 @@ licenses in full effect.
 
 感谢上列组件的原作者及贡献者。源码包保留 Gradle Wrapper 的原始声明，兼容联测时另行
 安装宿主组件。项目新增声明不覆盖已经有效授予的许可或第三方许可证。
+
+科技终端小字库取自 Noto Sans CJK SC 字形子集，按 SIL OFL 1.1 分发。著作权和许可原文见 licenses/Bench-OFL.txt。工具只在重建字形时需要原字体。

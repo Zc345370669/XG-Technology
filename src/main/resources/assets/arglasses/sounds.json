@@ -1,0 +1,204 @@
+{
+  "arsenal.fold_in": {
+    "sounds": [
+      {
+        "name": "arglasses:arsenal/fold_in",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "arsenal.signal_lock": {
+    "sounds": [
+      {
+        "name": "arglasses:arsenal/signal_lock",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "arsenal.fold_out": {
+    "sounds": [
+      {
+        "name": "arglasses:arsenal/fold_out",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "radar.lock": {
+    "sounds": [
+      {
+        "name": "arglasses:radar/lock",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "radar.send": {
+    "sounds": [
+      {
+        "name": "arglasses:radar/send",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "radar.echo": {
+    "sounds": [
+      {
+        "name": "arglasses:radar/echo",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "radar.fade": {
+    "sounds": [
+      {
+        "name": "arglasses:radar/fade",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "optic.open": {
+    "sounds": [
+      "arglasses:optic/open"
+    ]
+  },
+  "optic.close": {
+    "sounds": [
+      "arglasses:optic/close"
+    ]
+  },
+  "optic.accept": {
+    "sounds": [
+      "arglasses:optic/accept"
+    ]
+  },
+  "optic.deny": {
+    "sounds": [
+      "arglasses:optic/deny"
+    ]
+  },
+  "optic.link": {
+    "sounds": [
+      "arglasses:optic/link"
+    ]
+  },
+  "optic.danger": {
+    "sounds": [
+      "arglasses:optic/danger"
+    ]
+  },
+  "optic.route": {
+    "sounds": [
+      "arglasses:optic/route"
+    ]
+  },
+  "optic.replan": {
+    "sounds": [
+      "arglasses:optic/replan"
+    ]
+  },
+  "optic.lock": {
+    "sounds": [
+      "arglasses:optic/lock"
+    ]
+  },
+  "optic.wear": {
+    "sounds": [
+      "arglasses:optic/wear"
+    ]
+  },
+  "optic.off": {
+    "sounds": [
+      "arglasses:optic/off"
+    ]
+  },
+  "optic.boost": {
+    "sounds": [
+      "arglasses:optic/boost"
+    ]
+  },
+  "optic.upgrade": {
+    "sounds": [
+      "arglasses:optic/upgrade"
+    ]
+  },
+  "optic.deploy": {
+    "sounds": [
+      "arglasses:optic/deploy"
+    ]
+  },
+  "optic.stow": {
+    "sounds": [
+      "arglasses:optic/stow"
+    ]
+  },
+  "optic.table": {
+    "sounds": [
+      "arglasses:optic/table"
+    ]
+  },
+  "arsenal.breach": {
+    "sounds": [
+      {
+        "name": "arglasses:arsenal/breach",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "arsenal.jet": {
+    "sounds": [
+      {
+        "name": "arglasses:arsenal/jet",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "arsenal.servo": {
+    "sounds": [
+      {
+        "name": "arglasses:arsenal/servo",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "arsenal.rotor": {
+    "sounds": [
+      {
+        "name": "arglasses:arsenal/rotor",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "arsenal.seal": {
+    "sounds": [
+      {
+        "name": "arglasses:arsenal/seal",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "optic.impact": {
+    "sounds": [
+      {
+        "name": "arglasses:optic/impact",
+        "volume": 0.55
+      }
+    ]
+  },
+  "optic.critical": {
+    "sounds": [
+      {
+        "name": "arglasses:optic/critical",
+        "volume": 0.55
+      }
+    ]
+  },
+  "optic.seat": {
+    "sounds": [
+      "arglasses:optic/seat"
+    ]
+  },
+  "optic.settle": {
+    "sounds": [
+      "arglasses:optic/settle"
+    ]
+  }
+}

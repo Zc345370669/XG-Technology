@@ -12,6 +12,14 @@ final class BirdLensMotion {
         return current + (target - current) * -Math.expm1(-Math.max(0, seconds) * response);
     }
 
+    /** 用最短弧更新支架角度，避免同步姿态穿越 ±180° 时整圈跳变。 */
+    static double angle(double current, double target, double seconds, double response, double deadZone) {
+        double delta = net.minecraft.util.Mth.wrapDegrees(target - current);
+        if (Math.abs(delta) <= deadZone) return current;
+        return net.minecraft.util.Mth.wrapDegrees(follow(current,
+                current + delta - Math.copySign(deadZone, delta), seconds, response));
+    }
+
     static Feedback filter(Feedback a, Feedback b, double dt, double response) {
         return new Feedback(follow(a.sway, b.sway, dt, response), follow(a.lift, b.lift, dt, response),
                 follow(a.travel, b.travel, dt, response), follow(a.pitch, b.pitch, dt, response),

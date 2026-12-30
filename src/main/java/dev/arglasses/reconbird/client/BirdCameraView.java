@@ -1,5 +1,6 @@
 package dev.arglasses.reconbird.client;
 
+import dev.arglasses.client.camera.ReconContacts;
 import dev.arglasses.reconbird.ARReconBird;
 import dev.arglasses.reconbird.entity.ReconBirdEntity;
 import dev.arglasses.reconbird.module.control.BirdTelemetry;
@@ -9,13 +10,13 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.Util;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.EventPriority;
-import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderArmEvent;
 import net.neoforged.neoforge.client.event.RenderBlockScreenEffectEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
@@ -37,34 +38,31 @@ import dev.arglasses.reconbird.network.RemoteControlPayload;
 import dev.arglasses.reconbird.network.TargetFollowPayload;
 import dev.arglasses.reconbird.network.WheelCommandPayload;
 import net.neoforged.neoforge.network.PacketDistributor;
-import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.Locale;
 
 /**
- * 客户端机械眼观察器，默认用 O 进入或退出自己的机械鸟视角。
+ * 客户端机械眼观察器，通过指令转盘或用户绑定进入机械鸟视角。
  * 鼠标输入只写入本地镜头。飞行按键另经原有权限和序列号验证。
  * 退出时恢复玩家先前的摄像实体和透视，观察只使用当前客户端加载的区块。
  */
 public final class BirdCameraView {
     private static final KeyMapping TOGGLE = new KeyMapping("key.arreconbird.camera_toggle",
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_O, "key.categories.arreconbird");
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, "key.categories.arreconbird");
     private static final KeyMapping FOLLOW_TARGET = new KeyMapping("key.arreconbird.auto_follow_target",
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_I, "key.categories.arreconbird");
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, "key.categories.arreconbird");
     private static final KeyMapping FREE_LOOK = new KeyMapping("key.arglasses.bird_free_look",
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Y, "key.categories.arreconbird");
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, "key.categories.arreconbird");
     private static final KeyMapping CENTER_LOOK = new KeyMapping("key.arglasses.bird_center_look",
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_HOME, "key.categories.arreconbird");
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, "key.categories.arreconbird");
     private static boolean autoFollowTarget;
     private static int lastTargetRequest;
     private static LocalPlayer previousPlayer;
     private static net.minecraft.client.multiplayer.ClientLevel previousLevel;
-    private static float hudInertiaX, hudInertiaY, hudSecondaryX, hudSecondaryY;
-    private static float lastBirdYaw, lastBirdPitch;
 
     private static final KeyMapping LOCK = new KeyMapping("key.arreconbird.target_lock", InputConstants.Type.KEYSYM,
-            GLFW.GLFW_KEY_L, "key.categories.arreconbird");
+            GLFW.GLFW_KEY_UNKNOWN, "key.categories.arreconbird");
     private static UUID lockedTarget;
     private static Vec3 lastTargetPosition;
     private static int lostTicks;
@@ -76,7 +74,11 @@ public final class BirdCameraView {
     private static int observedEntityId;
     private static int observationHeartbeat;
     private static CameraType previousPerspective;
-    private static Entity previousCameraEntity;
+    private static Entity previousCameraEntity, previousMount;
+    private static HologramMapScreen returnMap;
+    private static boolean control,boosting,obstacle;
+    private static int hazardTick;
+    private static long transitionAt;
     private static final dev.arglasses.client.camera.HeadDetection DETECTION = dev.arglasses.client.camera.HeadDetection.SHARED;
     private static List<dev.arglasses.client.camera.HeadDetection.Marker> headMarkers = List.of();
     private static ReconBirdEntity cameraBird;
@@ -85,14 +87,16 @@ public final class BirdCameraView {
     private static int lastSentTick;
     private static boolean remoteInputSent;
     private static float remoteYaw, remotePitch;
-    private static final double MAX_VIEW_DISTANCE = 128.0;
+    private static final KeyMapping BRAKE=new KeyMapping("key.arglasses.air_brake",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_X,"key.categories.arreconbird");
+    public static float course(){return remoteYaw;}
+    public static float tilt(){return remotePitch;}
 
     private BirdCameraView() {}
 
     @EventBusSubscriber(modid = ARReconBird.MOD_ID, value = Dist.CLIENT)
     public static final class KeyRegistration {
         @SubscribeEvent public static void register(RegisterKeyMappingsEvent event) {
-            event.register(TOGGLE);
+            event.register(TOGGLE);event.register(BRAKE);
             event.register(LOCK);
             event.register(FOLLOW_TARGET);
             event.register(FREE_LOOK);
@@ -115,13 +119,22 @@ public final class BirdCameraView {
         @SubscribeEvent public static void prioritizeTargetLock(ClientTickEvent.Pre event) {
             Minecraft mc = Minecraft.getInstance();
             if (hasBirdCamera(mc)) {
-                while (mc.options.keyTogglePerspective.consumeClick()) { /* fixed lens */ }
+                while (mc.options.keyTogglePerspective.consumeClick())
+                    if(mc.screen==null)dev.arglasses.client.camera.BirdLensRig.perspective(cameraBird);
                 if (mc.options.getCameraType() != CameraType.FIRST_PERSON)
                     mc.options.setCameraType(CameraType.FIRST_PERSON);
             }
             if (hasBirdCamera(mc) && mc.screen == null
                     && LOCK.getKey().equals(mc.options.keyAdvancements.getKey())) {
                 while (mc.options.keyAdvancements.consumeClick()) { /* reserve this press for target lock */ }
+            }
+        }
+
+        @SubscribeEvent(priority = EventPriority.HIGHEST)
+        public static void interceptWorldAction(net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {
+            if (hasBirdCamera(Minecraft.getInstance())) {
+                event.setSwingHand(false);
+                event.setCanceled(true);
             }
         }
 
@@ -159,6 +172,11 @@ public final class BirdCameraView {
         }
 
         /** 仅在有效的机械鸟观察会话中叠加遥控 HUD，不替换原版 HUD。 */
+        @SubscribeEvent public static void headView(net.neoforged.neoforge.client.event.RenderLevelStageEvent e){
+            if(e.getStage()==net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_PARTICLES
+                    &&control&&hasBirdCamera(Minecraft.getInstance()))FlightSight.model(e,cameraBird);
+        }
+
         @SubscribeEvent public static void renderReconHud(RenderGuiEvent.Post event) {
             Minecraft mc = Minecraft.getInstance();
             if (mc.screen != null || mc.player == null || mc.level == null) return;
@@ -166,80 +184,22 @@ public final class BirdCameraView {
             int width = gui.guiWidth(), height = gui.guiHeight();
             if (!hasBirdCamera(mc)) return;
             ReconBirdEntity bird = cameraBird;
-            // Per-layer camera-driven parallax; these are screen-space projections,
-            // not world-space depth-tested geometry.
-            float yawDelta = Mth.wrapDegrees(bird.getYRot() - lastBirdYaw);
-            float pitchDelta = bird.getXRot() - lastBirdPitch;
-            hudInertiaX = Mth.lerp(0.12F, hudInertiaX, Mth.clamp(-yawDelta * 1.8F, -14F, 14F));
-            hudInertiaY = Mth.lerp(0.12F, hudInertiaY, Mth.clamp(-pitchDelta * 1.5F, -10F, 10F));
-            lastBirdYaw = bird.getYRot();
-            lastBirdPitch = bird.getXRot();
-            hudSecondaryX = Mth.lerp(0.075F, hudSecondaryX, hudInertiaX * 0.55F);
-            hudSecondaryY = Mth.lerp(0.075F, hudSecondaryY, hudInertiaY * 0.55F);
-            gui.pose().pushPose();
-            gui.pose().translate(hudInertiaX, hudInertiaY, 0);
-            int left = 12;
-            int top = ModList.get().isLoaded("customhud") ? 68 : 14;
-            int fg = 0xFFE0F8FA;
-            int muted = 0xFF7CD5DF;
-            Vec3 speed = bird.getDeltaMovement();
-            double horizontal = Math.sqrt(speed.x * speed.x + speed.z * speed.z) * 20.0;
-            double vertical = speed.y * 20.0;
-            double distance = Math.sqrt(mc.player.distanceToSqr(bird));
-            // 显示世界 Y 与相对玩家高度，避免把未知地形高度误称为离地高度。
-            double relative = bird.getY() - mc.player.getY();
-            // Open holographic data lines: no opaque rectangular panel.
-            gui.fill(left - 6, top - 7, left + 145, top - 6, 0x9900E5FF);
-            gui.fill(left - 6, top - 7, left - 5, top + 98, 0x6600E5FF);
-            gui.drawString(mc.font, "RECON BIRD | LIVE VIEW", left, top, muted, false);
-            gui.drawString(mc.font, String.format(java.util.Locale.ROOT, "Y %.1f  REL %+.1f m", bird.getY(), relative), left, top + 14, fg, false);
-            gui.drawString(mc.font, String.format(java.util.Locale.ROOT, "SPD %.1f  V/S %+.1f m/s", horizontal, vertical), left, top + 27, fg, false);
-            gui.drawString(mc.font, String.format(java.util.Locale.ROOT, "HDG %03d  PITCH %+.0f", Mth.floor(Mth.wrapDegrees(bird.getYRot()) + 360) % 360, bird.getXRot()), left, top + 40, fg, false);
-            gui.drawString(mc.font, String.format(java.util.Locale.ROOT, "LINK %.0f / %.0f m", distance, MAX_VIEW_DISTANCE), left, top + 53, fg, false);
-            gui.drawString(mc.font, Component.translatable("hud.arreconbird.remote_controls", TOGGLE.getTranslatedKeyMessage()), left, top + 66, muted, false);
-            if (lockedTarget != null) {
-                Entity tracked = findTarget(mc, lockedTarget);
-                boolean visible = tracked instanceof LivingEntity living && validTarget(bird, living);
-                String status = visible ? "TRACKING" : "SIGNAL LOST";
-                double range = visible ? bird.distanceTo(tracked) :
-                        lastTargetPosition == null ? -1 : bird.position().distanceTo(lastTargetPosition);
-                gui.drawString(mc.font, String.format(Locale.ROOT, "LOCK %s  %.1f m", status, range),
-                        left, top + 80, visible ? 0xFF65F5C1 : 0xFFFFBD6D, false);
-                if (visible) gui.drawString(mc.font, tracked.getDisplayName().getString(), left, top + 93, fg, false);
-            } else {
-                gui.drawString(mc.font, LOCK.getTranslatedKeyMessage().getString() + ": LOCK TARGET",
-                        left, top + 80, muted, false);
+            float opening=Math.clamp((net.minecraft.Util.getMillis()-transitionAt)/180f,0,1);
+            if (opening<1) gui.fill(0,0,width,height,(Math.round((1-opening)*85)<<24)|0x0a3144);
+            Vec3 speed=FlightSight.motion(bird);
+            if(control&&bird.tickCount!=hazardTick&&bird.tickCount%4==0){
+                hazardTick=bird.tickCount;
+                obstacle=!bird.level().noBlockCollision(bird,bird.getBoundingBox().expandTowards(speed.scale(6)));
             }
-            String task = bird.telemetryTask();
-            int flags = bird.telemetryFlags();
-            if ((flags & BirdTelemetry.RECALL) != 0) task = "RECALL";
-            else if ((flags & BirdTelemetry.REMOTE) != 0) task = "REMOTE";
-            else if ((flags & BirdTelemetry.TRACKING) != 0) task = (flags & BirdTelemetry.TARGET_VISIBLE) != 0 ? "TRACK" : "TRACK LOST";
-            else if ((flags & BirdTelemetry.FOLLOW) != 0) task = "FOLLOW";
-            if (bird.telemetryWaypointIndex() >= 0) {
-                task += " " + (bird.telemetryWaypointIndex() + 1) + "/" + bird.telemetryWaypointCount();
+            boolean danger=bird.horizontalCollision||bird.verticalCollision||control&&obstacle;
+            FlightSight.telemetry(gui,mc,bird,speed,danger,control);
+            if(lockedTarget!=null){
+                Entity tracked=findTarget(mc,lockedTarget);
+                boolean visible=tracked instanceof LivingEntity living&&validTarget(bird,living);
+                String title=visible?tracked.getDisplayName().getString()+"  "+Math.round(bird.distanceTo(tracked))+" m":"SIGNAL LOST";
+                gui.drawCenteredString(mc.font,mc.font.plainSubstrByWidth(title,width/3),width/2,53,visible?0xff83ffd7:0xffffac73);
             }
-            if ((flags & BirdTelemetry.WAITING_FOR_OWNER) != 0) task += " / WAIT OWNER";
-            if ((flags & BirdTelemetry.RECOVERY) != 0) task += " / RECOVERY";
-            gui.drawString(mc.font, bird.getVisualFlightState() + " / " + task, left, top + 106, muted, false);
-            gui.pose().popPose();
-            // Separate foreground reticle layer: slower inertial motion suggests a
-            // holographic plane distinct from the telemetry. This is not 3D geometry.
-            gui.pose().pushPose();
-            gui.pose().translate(hudSecondaryX, hudSecondaryY, 0);
-            // 准星是观察方向标记，不代表弹道或自动瞄准。
-            int cx = width / 2;
-            int cy = height / 2;
-            gui.fill(cx - 12, cy, cx - 4, cy + 1, 0xB87CD5DF);
-            gui.fill(cx + 5, cy, cx + 13, cy + 1, 0xB87CD5DF);
-            gui.fill(cx, cy - 12, cx + 1, cy - 4, 0xB87CD5DF);
-            gui.fill(cx, cy + 5, cx + 1, cy + 13, 0xB87CD5DF);
-            double scan = Math.floorMod(Util.getMillis(), 4400) / 4400.0;
-            int sweepY = cy - 20 + (int) (scan * 40);
-            int scanColor = ((int) (52 * Math.sin(Math.PI * scan)) << 24) | 0x7CD5DF;
-            gui.fill(cx - 24, sweepY, cx - 14, sweepY + 1, scanColor);
-            gui.fill(cx + 15, sweepY, cx + 25, sweepY + 1, scanColor);
-            gui.pose().popPose();
+            FlightSight.instruments(gui,mc,bird,speed);
             dev.arglasses.client.camera.HeadDetection.draw(gui, dev.arglasses.client.camera.CameraContext.BIRD_FULLSCREEN,
                     headMarkers, 0, 0, width, height, 1);
         }
@@ -258,7 +218,7 @@ public final class BirdCameraView {
                 Entity camera = mc.getCameraEntity();
                 Entity bird = findBird(mc, activeBird);
                 if (viewWorld != mc.level || !player.isAlive() || player.isRemoved() || !player.getUUID().equals(worldOwner)
-                        || !(bird instanceof ReconBirdEntity recon) || !isAllowed(player, recon)
+                        || !(bird instanceof ReconBirdEntity recon) || !canView(mc, recon)
                         || camera != bird || (mc.screen != null && !(mc.screen instanceof PatrolConfigScreen) && !(mc.screen instanceof dev.arglasses.ui.RadialMenu))) {
                     stop(mc);
                 }
@@ -270,13 +230,20 @@ public final class BirdCameraView {
             }
             while (CENTER_LOOK.consumeClick()) if (hasBirdCamera(mc) && mc.screen == null)
                 dev.arglasses.client.camera.BirdLensRig.center(cameraBird);
-            if (activeBird != null) updateRemoteInput(mc, player);
+            if (activeBird != null && control) {
+                if (!isAllowed(player,cameraBird) || player.getVehicle()!=null) {
+                    if (isAllowed(player,cameraBird)) stopRemoteInput(cameraBird);
+                    control=false;
+                    player.displayClientMessage(Component.translatable(player.getVehicle()==null ?
+                            "camera.arglasses.control_denied" : "camera.arglasses.control_mounted"),true);
+                } else updateRemoteInput(mc,player);
+            }
             if (activeBird != null) {
                 Entity birdEntity = findBird(mc, activeBird);
                 if (birdEntity instanceof ReconBirdEntity reconBird) {
                     if (player.tickCount - observationHeartbeat >= 20) {
                         observationHeartbeat = player.tickCount;
-                        sendObservation(reconBird, true);
+                        if (isAllowed(player,reconBird)) sendObservation(reconBird, true);
                     }
                     if ((reconBird.telemetryFlags() & BirdTelemetry.TRACKING) != 0) {
                         lastTargetRequest = player.tickCount;
@@ -298,11 +265,13 @@ public final class BirdCameraView {
                         }
                     }
                     while (FOLLOW_TARGET.consumeClick()) {
+                        if (!control) continue;
                         if (autoFollowTarget) {
                             PacketDistributor.sendToServer(new TargetFollowPayload(ClientBirdRequests.next(reconBird),
                                     lockedTarget == null ? new UUID(0L, 0L) : lockedTarget, false));
                             autoFollowTarget = false;
                         } else if (lockedTarget != null) {
+                            stopRemoteInput(reconBird);
                             PacketDistributor.sendToServer(new TargetFollowPayload(ClientBirdRequests.next(reconBird), lockedTarget, true));
                             autoFollowTarget = true;
                             lastTargetRequest = player.tickCount;
@@ -341,20 +310,20 @@ public final class BirdCameraView {
         int forward = (mc.options.keyUp.isDown() ? 1 : 0) - (mc.options.keyDown.isDown() ? 1 : 0);
         int turn = (mc.options.keyRight.isDown() ? 1 : 0) - (mc.options.keyLeft.isDown() ? 1 : 0);
         int vertical = (mc.options.keyJump.isDown() ? 1 : 0) - (mc.options.keyShift.isDown() ? 1 : 0);
-        if (mc.screen != null || autoFollowTarget || (forward == 0 && turn == 0 && vertical == 0)) {
+        if (autoFollowTarget) {
             stopRemoteInput(bird);
             return;
         }
-        if (!remoteInputSent) {
-            remoteYaw = bird.getYRot();
-            remotePitch = bird.getXRot();
-        } else if (player.tickCount - lastSentTick < 2) {
-            return;
+        if (mc.screen != null || !mc.mouseHandler.isMouseGrabbed()) {
+            forward = turn = vertical = 0;
         }
-        // A/D 继续控制实体航向，观察镜头的角度不参与网络输入。
-        remoteYaw = Mth.wrapDegrees(remoteYaw + turn * 6F);
-        PacketDistributor.sendToServer(new RemoteControlPayload(ClientBirdRequests.next(bird), (byte) forward, (byte) turn,
-                (byte) vertical, remoteYaw, remotePitch, true));
+        if(remoteInputSent&&player.tickCount==lastSentTick)return;
+        boolean brake=mc.screen!=null||!mc.mouseHandler.isMouseGrabbed()||BRAKE.isDown();
+        boolean boost=!brake&&mc.options.keySprint.isDown();
+        if(boost&&!boosting)dev.arglasses.ui.OpticAudio.play("boost");
+        boosting=boost;
+        PacketDistributor.sendToServer(new RemoteControlPayload(ClientBirdRequests.next(bird),(byte)forward,(byte)turn,
+                (byte)vertical,remoteYaw,remotePitch,true,boost,brake));
         remoteInputSent = true;
         lastSentTick = player.tickCount;
     }
@@ -384,8 +353,8 @@ public final class BirdCameraView {
         Vec3 facing = new Vec3(lens.getLookVector()).normalize();
         LivingEntity best = null;
         double bestScore = Double.POSITIVE_INFINITY;
-        for (LivingEntity target : mc.level.getEntitiesOfClass(LivingEntity.class,
-                bird.getBoundingBox().inflate(TARGET_RANGE), e -> validTarget(bird, e))) {
+        for (LivingEntity target : ReconContacts.nearby(mc, bird, TARGET_RANGE)) {
+            if (!validTarget(bird, target)) continue;
             Vec3 offset = target.getEyePosition().subtract(eye);
             double dist = offset.length();
             if (dist < 0.01) continue;
@@ -409,9 +378,9 @@ public final class BirdCameraView {
         if (mc.level == null || activeBird == null) return null;
         Entity bird = findBird(mc, activeBird);
         if (bird == null) return null;
-        return mc.level.getEntitiesOfClass(LivingEntity.class,
-                bird.getBoundingBox().inflate(TARGET_RANGE), e -> id.equals(e.getUUID()))
-                .stream().findFirst().orElse(null);
+        var target = ReconContacts.loaded(mc.level, id);
+        return target instanceof LivingEntity living
+                && bird.getBoundingBox().inflate(TARGET_RANGE).intersects(living.getBoundingBox()) ? living : null;
     }
 
     private static void clearLock() {
@@ -426,10 +395,10 @@ public final class BirdCameraView {
     }
 
     private static boolean isAllowed(LocalPlayer player, ReconBirdEntity bird) {
-        return player.isAlive() && !player.isSpectator() && bird.isAlive()
+        return player.isAlive() && !player.isSpectator() && visor(player) && bird.isAlive()
                 && !bird.isRemoved() && player.level() == bird.level()
                 && player.getUUID().equals(bird.getOwnerId())
-                && player.distanceToSqr(bird) <= MAX_VIEW_DISTANCE * MAX_VIEW_DISTANCE;
+                && player.distanceToSqr(bird) <= dev.arglasses.core.smart.PlayerTech.communicationsSquared(player);
     }
 
     private static Entity findBird(Minecraft mc, UUID uuid) {
@@ -443,15 +412,38 @@ public final class BirdCameraView {
                 ClientBirdRequests.next(bird), viewing));
     }
 
-    /** 共享转盘、地图与摄像头的选择。客户端候选仍由控制包重新校验。 */
+    private static boolean visor(LocalPlayer player) {
+        return dev.arglasses.equipment.Equipment.canEquip(dev.arglasses.equipment.Equipment.worn(player));
+    }
+
+    private static LocalPlayer candidateOwner;
+    private static ClientLevel candidateWorld;
+    private static ReconBirdEntity nearby;
+    private static int candidateTick=-1;
+
+    /** 本刻的 HUD、地图、智能核心与摄像头共用搜索，实际使用前重新验证候选。 */
     public static ReconBirdEntity ownedBird(Minecraft mc) {
-        if (mc.player == null || mc.level == null) return null;
+        if (mc.player == null || mc.level == null || !visor(mc.player)) return null;
         if (hasBirdCamera(mc)) return cameraBird;
         var selected = dev.arglasses.client.camera.ReconWindow.selected(mc);
-        if (selected != null && isAllowed(mc.player, selected)) return selected;
-        var player = mc.player;
-        return mc.level.getEntitiesOfClass(ReconBirdEntity.class, player.getBoundingBox().inflate(MAX_VIEW_DISTANCE),
-                bird -> isAllowed(player, bird)).stream().min(Comparator.comparingDouble(player::distanceToSqr)).orElse(null);
+        return selected != null && isAllowed(mc.player, selected) ? selected : searchOwned(mc);
+    }
+
+    public static ReconBirdEntity searchOwned(Minecraft mc) {
+        var player=mc.player;
+        if(player==null || mc.level==null || !player.isAlive() || !visor(player)) return null;
+        if(candidateWorld==mc.level && candidateOwner==player && candidateTick==player.tickCount)
+            return nearby!=null && isAllowed(player,nearby)?nearby:null;
+        candidateWorld=mc.level;
+        candidateOwner=player;
+        candidateTick=player.tickCount;
+        nearby=null;
+        double nearest=dev.arglasses.core.smart.PlayerTech.communicationsSquared(player);
+        for(var bird:mc.level.getEntitiesOfClass(ReconBirdEntity.class,player.getBoundingBox().inflate(Math.sqrt(nearest)),candidate->isAllowed(player,candidate))) {
+            double distance=player.distanceToSqr(bird);
+            if(distance<=nearest) {nearest=distance;nearby=bird;}
+        }
+        return nearby;
     }
 
     public static void command(Minecraft mc, byte command) {
@@ -483,10 +475,51 @@ public final class BirdCameraView {
         if (activeBird != null) stop(mc);
         else if (mc.screen == null) {
             var bird = ownedBird(mc);
-            if (bird != null) start(mc, mc.player, bird);
+            if (bird != null) enter(mc,bird,true);
             else if (mc.player != null)
                 mc.player.displayClientMessage(Component.translatable("message.arreconbird.camera_not_found"), true);
         }
+    }
+
+    /** F8 观察入口不会发送飞行指令。旧的遥控键和画面双击保留主动控制。 */
+    public static boolean observeOwned(Minecraft mc) {
+        var bird=ownedBird(mc);
+        return bird!=null && enter(mc,bird,false);
+    }
+
+    public static boolean enter(Minecraft mc, ReconBirdEntity bird, boolean requestControl) {
+        if (!connectionOpen(mc) || mc.player==null || !canView(mc,bird) || cameraBird!=null) return false;
+        if (mc.getCameraEntity()!=mc.player) {
+            mc.player.displayClientMessage(Component.translatable("camera.arglasses.busy_view"),true);
+            return false;
+        }
+        boolean reserve=(bird.telemetryFlags() & BirdTelemetry.ENERGY_RESERVE)!=0;
+        control=requestControl && isAllowed(mc.player,bird) && mc.player.getVehicle()==null && !reserve;
+        returnMap=mc.screen instanceof HologramMapScreen map ? map : null;
+        if (mc.screen!=null) mc.setScreen(null);
+        start(mc,mc.player,bird);
+        if (requestControl && !control)
+            mc.player.displayClientMessage(Component.translatable(reserve ? "camera.arglasses.control_reserve" :
+                    mc.player.getVehicle()==null ? "camera.arglasses.control_denied" : "camera.arglasses.control_mounted"),true);
+        return hasBirdCamera(mc);
+    }
+
+    public static boolean controlsBird(Minecraft mc) { return control && hasBirdCamera(mc); }
+
+    public static boolean exitWithEscape(Minecraft mc) {
+        if (cameraBird==null || mc.screen!=null) return false;
+        var restore=returnMap;
+        boolean sameWorld=mc.level==viewWorld && mc.player!=null && mc.player.isAlive();
+        stop(mc);
+        if (sameWorld && restore!=null) mc.setScreen(restore);
+        return true;
+    }
+
+    private static boolean canView(Minecraft mc,ReconBirdEntity bird) {
+        return mc.player!=null && bird!=null && bird.isAlive() && !bird.isRemoved()
+                && mc.player.isAlive() && !mc.player.isSpectator() && visor(mc.player)
+                && mc.level==bird.level() && (isAllowed(mc.player,bird)
+                || dev.arglasses.client.camera.ReconWindow.selected(mc)==bird);
     }
 
     public static void patrolEditor(Minecraft mc) {
@@ -496,7 +529,7 @@ public final class BirdCameraView {
 
     public static boolean hasBirdCamera(Minecraft mc) {
         return cameraBird != null && mc.level == viewWorld && mc.getCameraEntity() == cameraBird
-                && mc.player != null && isAllowed(mc.player, cameraBird);
+                && canView(mc,cameraBird);
     }
 
     private static boolean connectionOpen(Minecraft mc) {
@@ -505,7 +538,7 @@ public final class BirdCameraView {
     }
 
     private static void start(Minecraft mc, LocalPlayer player, ReconBirdEntity bird) {
-        if (!connectionOpen(mc)) return;
+        if (!connectionOpen(mc) || player==null || !canView(mc,bird)) return;
         activeBird = bird.getUUID();
         worldOwner = player.getUUID();
         viewWorld = mc.level;
@@ -514,10 +547,17 @@ public final class BirdCameraView {
         lastSentTick = player.tickCount - 2;
         previousPerspective = mc.options.getCameraType();
         previousCameraEntity = mc.getCameraEntity();
+        previousMount = player.getVehicle();
         cameraBird = bird;
+        obstacle=boosting=false;hazardTick=-1;
+        remoteYaw=Mth.wrapDegrees(bird.getYRot());
+        remotePitch=Mth.clamp(bird.getXRot(),-79,79);
+        dev.arglasses.client.camera.BirdLensRig.enter(bird,control);
+        dev.arglasses.ui.OpticAudio.play("link");
         mc.options.setCameraType(CameraType.FIRST_PERSON);
         mc.setCameraEntity(bird);
-        sendObservation(bird, true);
+        transitionAt=net.minecraft.Util.getMillis();
+        if (isAllowed(player,bird)) sendObservation(bird, true);
         player.displayClientMessage(Component.translatable("message.arreconbird.camera_enabled"), true);
     }
 
@@ -526,11 +566,19 @@ public final class BirdCameraView {
         var mc = Minecraft.getInstance();
         if (!hasBirdCamera(mc)) return false;
         if (mc.screen == null && mc.mouseHandler.isMouseGrabbed())
-            dev.arglasses.client.camera.BirdLensRig.look(cameraBird, dx, dy);
+            if(control&&!dev.arglasses.client.camera.BirdLensRig.free(cameraBird)){
+                double gain=.15*dev.arglasses.core.config.FusionConfig.LENS_SENSITIVITY.get();
+                remoteYaw=Mth.wrapDegrees((float)(remoteYaw+dx*gain));
+                remotePitch=Mth.clamp((float)(remotePitch+dy*gain),-79,79);
+            }else dev.arglasses.client.camera.BirdLensRig.look(cameraBird, dx, dy);
         return true;
     }
 
     private static void resetConnection(Minecraft mc) {
+        candidateOwner=null;
+        candidateWorld=null;
+        candidateTick=-1;
+        nearby=null;
         resetView(mc);
         if (mc.screen instanceof PatrolConfigScreen) mc.setScreen(null);
         ClientBirdRequests.clear();
@@ -547,36 +595,38 @@ public final class BirdCameraView {
                 && mc.level != null && mc.level == viewWorld && connectionOpen(mc)) {
             Entity bird = findBird(mc, activeBird);
             if (bird instanceof ReconBirdEntity recon && isAllowed(mc.player, recon)) {
-                if (autoFollowTarget) PacketDistributor.sendToServer(new TargetFollowPayload(ClientBirdRequests.next(bird),
-                        lockedTarget == null ? new UUID(0L, 0L) : lockedTarget, false));
                 stopRemoteInput(bird);
                 sendObservation(bird, false);
             }
         }
-        if (cameraBird != null && mc.player != null && mc.player == previousPlayer) {
+        if (!control && cameraBird != null && mc.player != null && mc.player == previousPlayer) {
             mc.player.displayClientMessage(Component.translatable("message.arreconbird.camera_disabled"), true);
         }
         resetView(mc);
     }
 
     private static void resetView(Minecraft mc) {
-        if (cameraBird != null && mc.getCameraEntity() == cameraBird) {
+        dev.arglasses.client.camera.BirdLensRig.resetZoom();
+        boolean owned = cameraBird != null && mc.getCameraEntity() == cameraBird;
+        if (owned) {
             Entity previous = previousCameraEntity;
             mc.setCameraEntity(previous != null && previous.level() == mc.level && !previous.isRemoved()
+                    && (previous==mc.player || mc.player!=null && mc.player.getVehicle()==previousMount)
                     ? previous : mc.player);
         }
         previousCameraEntity = null;
+        previousMount = null;
         headMarkers = List.of();
-        if (previousPerspective != null && mc.options.getCameraType() == CameraType.FIRST_PERSON)
+        if (owned && previousPerspective != null && mc.options.getCameraType() == CameraType.FIRST_PERSON)
             mc.options.setCameraType(previousPerspective);
         previousPerspective = null;
+        returnMap=null;
+        control=false;
         cameraBird = null;
         activeBird = null;
         worldOwner = null;
         viewWorld = null;
         observedEntityId = 0;
-        hudInertiaX = hudInertiaY = hudSecondaryX = hudSecondaryY = 0F;
-        lastBirdYaw = lastBirdPitch = 0F;
         remoteInputSent = false;
         clearLock();
     }

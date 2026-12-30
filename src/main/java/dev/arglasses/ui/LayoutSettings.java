@@ -17,7 +17,7 @@ import java.util.Properties;
 public final class LayoutSettings {
     public enum Element { HOTBAR, SCANNER, BOSS, SLOT, DAMAGE, BALLISTIC, HEALTH, ARMOR, FOOD, AIR,
         EFFECTS, MOB_BARS, NAVIGATION, TACTICAL, KILL, XP, STORAGE, AVATAR, EQUIPMENT, CRAFTING, BAG_HOTBAR, BAG_EFFECTS, LEAD, ARTILLERY,
-        SCAN_PULSE, SCAN_OUTLINE, GEAR_HEAD, GEAR_CHEST, GEAR_LEGS, GEAR_FEET, GEAR_HAND, CROSSHAIR, AMMO, WARNING, FLIGHT_INSTRUMENTS, FLIGHT_TIME, DROP_DISTANCE, RECON_CAMERA, WEAPON_PANEL, WEAPON_HEAT, WEAPON_CHARGE;
+        SCAN_PULSE, SCAN_OUTLINE, GEAR_HEAD, GEAR_CHEST, GEAR_LEGS, GEAR_FEET, GEAR_HAND, CROSSHAIR, AMMO, WARNING, FLIGHT_INSTRUMENTS, FLIGHT_TIME, DROP_DISTANCE, RECON_CAMERA, WEAPON_PANEL, WEAPON_HEAT, WEAPON_CHARGE, JEI;
 
         public boolean worldScan() { return this == SCAN_PULSE || this == SCAN_OUTLINE; }
         public boolean gear() { return ordinal() >= GEAR_HEAD.ordinal() && ordinal() <= GEAR_HAND.ordinal(); }
@@ -122,7 +122,7 @@ public final class LayoutSettings {
     public record Size(int width, int height) {
         public Size {
             width = Math.clamp(width, 56, 360);
-            height = Math.clamp(height, 52, 260);
+            height = Math.clamp(height, 52, 520);
         }
     }
 
@@ -165,7 +165,7 @@ public final class LayoutSettings {
             var next = new EnumMap<Element, Size>(Element.class);
             next.putAll(sizes);
             if (size == null) next.remove(element);
-            else next.put(element, size);
+            else next.put(element, element==Element.JEI ? size : new Size(size.width(),Math.min(size.height(),260)));
             return new Layout(Preset.CUSTOM, transforms, groups, order, snap, equipmentBound, next, autoFlip, legacyVitals);
         }
         public Layout withAutoFlip(boolean enabled) {
@@ -237,7 +237,9 @@ public final class LayoutSettings {
                         previous.opacity(),0,previous.visible());
             }
             if (p.containsKey(k + "width") && p.containsKey(k + "height")) {
-                sizes.put(e, new Size(Math.round(number(p, k + "width", 100)), Math.round(number(p, k + "height", 80))));
+                // 旧默认窗口从视口计算，从未保存宽高。仅存在于文件的宽高视为明确编辑。
+                int height = Math.round(number(p, k + "height", 80));
+                sizes.put(e, new Size(Math.round(number(p, k + "width", 100)), e==Element.JEI ? height : Math.min(height,260)));
             }
             if (p.containsKey(k + "group")) {
                 int group = Math.clamp(Math.round(number(p, k + "group", 0)), 0, 99);

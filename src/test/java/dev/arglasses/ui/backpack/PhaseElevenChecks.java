@@ -66,8 +66,12 @@ public final class PhaseElevenChecks {
     }
 
     private static void mounts() {
-        require(YsmBridge.accepts("2.6.5-neoforge+mc1.21.1") && !YsmBridge.accepts("2.6.4"), "精确版本门");
+        require(YsmBridge.isReferenceBuild("2.6.5-neoforge+mc1.21.1") && !YsmBridge.isReferenceBuild("2.6.4"), "参考版本标记");
         var current = new Matrix4f().translation(2, 4, 6).rotateY(1).scale(.6f, 2, 1);
+        require(YsmMount.preservesHandedness(1,2) && !YsmMount.preservesHandedness(1,-2), "YSM 相对奇偶性");
+        var fit=new dev.arglasses.projection.YsmFit(0,.16f,-.24f,0,0,0,.55f,0,false);
+        var lowered=YsmMount.lowerDefault(fit);
+        require(lowered.y()<fit.y() && lowered.scale()==fit.scale() && lowered.z()==fit.z(),"回退只降低挂点");
         require(YsmMount.usable(current), "头骨组合矩阵可用");
         var point = current.transformPosition(0, 1, 0, new Vector3f());
         require(point.distance(2, 6, 6) < .00001f, "模型组合变换比例和锚点");

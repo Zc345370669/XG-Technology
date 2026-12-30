@@ -2,30 +2,29 @@
 
 # 瞎搞科技 · XG Technology
 
-[English](README_EN.md)
+**v0.22.1-survey-alpha · 第 42 阶段 CP10 · Alpha 测试版 · 暂停开发**  
+Minecraft 1.21.1 · NeoForge 21.1.235 · Java 21 · Mod ID `arglasses`
 
-适用于 **Minecraft 1.21.1 / NeoForge 21.1.235 / Java 21** 的科技模组。当前源码版本为 `v0.20.9-fusion-alpha`，模组 ID 为 `arglasses`。
+在 AR 眼镜上选择资源或目的地，沿着有方向箭头的全息道路前进。迷路时可以尝试沿探索记录返回，也可以搜索附近有支撑、连通的露天点。未知数据和危险提示都不保证可通行。
 
-- 左眼单片式和双眼式 AR 眼镜提供可配置的全息 HUD。
-- 机械侦察鸟支持实时摄像头、全屏观察和三阶段敌我识别。默认仅持续显示敌对红框。
-- 三维全息地图记录实际探索到的地形，支持航点和机械鸟实时画面。
+[English](README_EN.md) · [下载 CP10 测试版 JAR](https://github.com/Zc345370669/XG-Technology/raw/refs/heads/builds/release/XGTechnology_v0.22.1-survey-alpha.jar) · [验收结果和限制](CP10.md)
 
-## 构建与使用
+按一次 G 打开八向转盘，松开保持，再按关闭。机械鸟支持水平平移、独立升降、紧急制动及尾随视角。
 
-```bash
-./gradlew clean build --stacktrace
-./gradlew test --stacktrace
-```
+## 安装与使用
 
-在 Windows 上使用 `gradlew.bat`。把 `build/libs/XGTechnology_v0.20.9-fusion-alpha.jar` 放入游戏的 `mods/`。联机时在客户端与服务端使用相同版本。
+备份存档，移走旧版，只安装 [builds 分支中的测试版 JAR](https://github.com/Zc345370669/XG-Technology/raw/refs/heads/builds/release/XGTechnology_v0.22.1-survey-alpha.jar)。不需要接入第三方武装或光影包。客户端和服务器应同时换成 CP10。网络协议为 fusion-12，早期同名 JAR 不能混装。
 
-| 默认按键 | 功能 |
-|---|---|
-| F8 | 全息地图 |
-| O | 机械鸟全屏摄像头 |
-| M | 显示或隐藏摄像头悬窗 |
-| 鼠标中键 / U | 指令转盘 / 机械鸟子盘 |
+- [快速入门](docs/QUICK_START.md) · [配方图](docs/RECIPES.md) · [设备图鉴](docs/ITEMS.md) · [按键对照表](docs/KEYBINDS.md)
+- [完整操作](docs/USER_GUIDE.md) · [配置与科技升级](docs/CONFIGURATION.md) · [常见问题](docs/FAQ.md)
+- [工程结构](ARCHITECTURE.md) · [模块索引](MODULES.md) · [构建](DEVELOPMENT.md) · [变更记录](CHANGELOG.md) · [恢复开发](RESUME_DEVELOPMENT.md)
 
-[工作台配方](RECIPE_GUIDE.md) · [摄像头与飞行](BIRD_CAMERA_GUIDE.md) · [识别配置](ENTITY_IDENTIFICATION_GUIDE.md) · [开发文档](DEVELOPMENT.md) · [更新日志](CHANGELOG.md) · [已知问题](KNOWN_ISSUES.md)
+## 当前状态
 
-[非商业源码可用许可证](LICENSE.txt) · [版权及署名](COPYRIGHT.md) · [第三方声明](THIRD_PARTY_NOTICES.md)
+开发暂停在 CP10。服务端和客户端已完成基础联机测试。YSM 原生库加载失败，四模组组合和复杂天然水域等场景仍未完整验证。此版本未正式封存。
+
+## 本地构建
+
+使用 Java 21。在项目根目录执行 `./gradlew build`，Windows 使用 `gradlew.bat build`。输出位于 `build/libs`。构建环境和限制见 [CP10 记录](CP10.md)。
+
+版权与再分发以 [许可证](LICENSE.txt)、[基线条款](LICENSE-BASELINE.txt)、[资源许可](LICENSE-ASSETS.md)、[版权说明](COPYRIGHT.md)、[第三方声明](THIRD_PARTY_NOTICES.md) 和 licenses 目录为准。

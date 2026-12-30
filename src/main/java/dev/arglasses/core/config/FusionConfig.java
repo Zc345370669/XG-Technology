@@ -16,7 +16,9 @@ public final class FusionConfig {
 
     public static final ModConfigSpec CLIENT;
     public static final ModConfigSpec.EnumValue<CameraQuality> CAMERA_QUALITY;
-    public static final ModConfigSpec.BooleanValue CAMERA_MINIMIZED;
+    public static final ModConfigSpec.DoubleValue TECH_WINDOW_X, TECH_WINDOW_Y, TECH_WINDOW_SCALE;
+    public static final ModConfigSpec.BooleanValue CAMERA_MINIMIZED, CAMERA_CLOSED, MAP_IMMERSIVE;
+    public static final ModConfigSpec.DoubleValue MAP_WINDOW_X, MAP_WINDOW_Y, MAP_WINDOW_WIDTH, MAP_WINDOW_HEIGHT, MAP_INSET_X, MAP_INSET_Y, MAP_INSET_SCALE;
 
     public static final ModConfigSpec.DoubleValue HEAT_RADIUS, HEAT_LENGTH, HEAT_WIDTH, HEAT_SPEED, HEAT_TRAIL;
     public static final ModConfigSpec.DoubleValue CHARGE_SIZE, CHARGE_RANGE, CHARGE_SPEED, CHARGE_TRAIL;
@@ -30,12 +32,11 @@ public final class FusionConfig {
     public static final ModConfigSpec.BooleanValue LENS_FREE_LOOK, LENS_FEEDBACK;
     public static final ModConfigSpec.DoubleValue LENS_FOV, LENS_SENSITIVITY, LENS_YAW, LENS_PITCH, LENS_SMOOTH,
             LENS_BOB, LENS_FLAP, LENS_BANK, LENS_ACCEL, LENS_TILT, LENS_HOVER, LENS_AIRFLOW, LENS_IMPACT,
-            LENS_DAMPING, LENS_RETURN;
+            LENS_DAMPING, LENS_RETURN, LENS_BODY_COUPLING, LENS_GIMBAL_RESPONSE;
     public enum CameraFit { NATIVE, FIT, CROP }
     public static final ModConfigSpec.EnumValue<CameraFit> CAMERA_FIT;
     public static final ModConfigSpec.DoubleValue CAMERA_ASPECT;
 
-    public static final ModConfigSpec.BooleanValue RADIAL_TOGGLE;
     public static final ModConfigSpec.DoubleValue RADIAL_SCALE, RADIAL_BACKGROUND, RADIAL_TEXT,
             RADIAL_GLOW, RADIAL_SPEED, RADIAL_INERTIA, RADIAL_X, RADIAL_Y, RADIAL_ICON;
     public static final ModConfigSpec.ConfigValue<String> RADIAL_FAVORITES, RADIAL_ORDER;
@@ -53,11 +54,17 @@ public final class FusionConfig {
 
     static {
         var builder = new ModConfigSpec.Builder();
+        builder.push("techWindow");
+        TECH_WINDOW_X = builder.defineInRange("offsetX", 0d, -.5d, .5d);
+        TECH_WINDOW_Y = builder.defineInRange("offsetY", 0d, -.5d, .5d);
+        TECH_WINDOW_SCALE = builder.defineInRange("scale", 1d, .55d, 1.25d);
+        builder.pop();
         builder.push("reconCamera");
         CAMERA_QUALITY = builder.comment("Offscreen camera frame rate and resolution budget.")
                 .defineEnum("quality", CameraQuality.BALANCED);
         CAMERA_MINIMIZED = builder.comment("Hide the hologram feed until toggled again.")
                 .define("minimized", false);
+        CAMERA_CLOSED = builder.define("windowClosed",false);
         CAMERA_AUTO_SIDE = builder.define("adaptiveSide", true);
         CAMERA_RISE = builder.defineInRange("verticalTurn", 9d, 0d, 24d);
         CAMERA_TURN = builder.defineInRange("inwardYaw", 20d, 0d, 38d);
@@ -82,7 +89,10 @@ public final class FusionConfig {
         LENS_PITCH = builder.defineInRange("maxLookPitch", 82d, 0d, 85d);
         LENS_SMOOTH = builder.defineInRange("lookResponse", 18d, 3d, 48d);
         LENS_FEEDBACK = builder.define("physics", true);
+        // 保留已保存的枚举键，界面名称对应完全稳定、智能防抖、沉浸式和自定义。
         LENS_MOTION = builder.defineEnum("motionPreset", LensMotion.DEFAULT);
+        LENS_BODY_COUPLING = builder.defineInRange("mountAnimation", .20d, 0d, 1d);
+        LENS_GIMBAL_RESPONSE = builder.defineInRange("gimbalResponse", 10d, 3d, 24d);
         LENS_BOB = builder.defineInRange("bob", 1d, 0d, 2.5d);
         LENS_FLAP = builder.defineInRange("flap", 1d, 0d, 2.5d);
         LENS_BANK = builder.defineInRange("bank", 1d, 0d, 2.5d);
@@ -114,7 +124,6 @@ public final class FusionConfig {
         CHARGE_TRAIL = builder.defineInRange("trail", .75d, 0d, 1d);
         builder.pop();
         builder.push("radial");
-        RADIAL_TOGGLE = builder.define("clickToggle", false);
         RADIAL_SCALE = builder.defineInRange("scale", 1d, .72, 1.3);
         RADIAL_BACKGROUND = builder.defineInRange("backgroundAlpha", .82, .15, 1d);
         RADIAL_TEXT = builder.defineInRange("textAlpha", 1d, .3, 1d);
@@ -149,6 +158,14 @@ public final class FusionConfig {
         MAP_BIRD_EXPLORATION = builder.define("birdExploration",true);
         MAP_TRAIL = builder.define("flightTrail",true);
         MAP_SAVE_TRAIL = builder.define("saveFlightTrail",true);
+        MAP_IMMERSIVE = builder.define("immersiveWindow",true);
+        MAP_WINDOW_X = builder.defineInRange("windowX",0d,0d,1d);
+        MAP_WINDOW_Y = builder.defineInRange("windowY",0d,0d,1d);
+        MAP_WINDOW_WIDTH = builder.defineInRange("windowWidth",1d,.35d,1.6d);
+        MAP_WINDOW_HEIGHT = builder.defineInRange("windowHeight",1d,.35d,1.6d);
+        MAP_INSET_X = builder.defineInRange("cameraInsetX",0d,-1d,1d);
+        MAP_INSET_Y = builder.defineInRange("cameraInsetY",0d,-1d,1d);
+        MAP_INSET_SCALE = builder.defineInRange("cameraInsetScale",1d,.65d,1.8d);
         MAP_GRID = builder.defineInRange("gridOpacity",.55d,0d,1d);
         MAP_BACKGROUND = builder.defineInRange("backgroundOpacity",.90d,.35d,1d);
         MAP_GLOW = builder.defineInRange("glow",.72d,0d,1d);
@@ -157,6 +174,7 @@ public final class FusionConfig {
         MAP_CAMERA_PRIORITY = builder.defineEnum("cameraPriority",CameraPriority.BALANCED);
         builder.pop();
         IdentificationConfig.define(builder);
+        dev.arglasses.core.smart.SmartSettings.define(builder);
         CLIENT = builder.build();
     }
 
